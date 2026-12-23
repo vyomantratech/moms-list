@@ -39,6 +39,24 @@ jobs:
       - name: Check onboarding, notes, shopping and profile offline
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          cat > /tmp/Preview.java <<'JAVA'
+          import java.io.*;
+          import java.awt.*;
+          import java.awt.image.BufferedImage;
+          import javax.imageio.ImageIO;
+          public class Preview {
+              public static void main(String[] args) throws Exception {
+                  BufferedImage input=ImageIO.read(new File(args[0]));
+                  int w=Integer.parseInt(args[1]), h=input.getHeight()*w/input.getWidth();
+                  BufferedImage out=new BufferedImage(w,h,BufferedImage.TYPE_INT_RGB);
+                  Graphics2D g=out.createGraphics();
+                  g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                  g.drawImage(input,0,0,w,h,null);g.dispose();
+                  ImageIO.write(out,"jpeg",System.out);
+              }
+          }
+          JAVA
+          javac /tmp/Preview.java
           python3 - <<'PY'
           import subprocess as sp, time, re, xml.etree.ElementTree as ET
           def shell(*args):
@@ -68,7 +86,7 @@ jobs:
                   all_nodes=nodes()
                   for n in all_nodes:
                       if kind and not n.get('class','').endswith(kind): continue
-                      if any(clean(text)==clean(val) for val in (n.get('text',''),n.get('content-desc',''))):
+                      if any(clean(text).casefold()==clean(val).casefold() for val in (n.get('text',''),n.get('content-desc',''))):
                           if tap:
                               a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
                               if c<=a or d<=b: continue
@@ -100,7 +118,7 @@ jobs:
           def saved():
               raw=shell('run-as','com.vyomantra.momslist','cat','shared_prefs/user.offline-fixture.xml')
               return json.loads(ET.fromstring(raw).find("./string[@name='items.']").text)
-          import json,base64,shutil
+          import json,base64
           for index in range(4):
               start(index)
               if index==0:
@@ -125,9 +143,8 @@ jobs:
           # Disposable offline fixture. No credentials or real user data.
           fixture_file('company_account',b'<map><string name="uid">offline-fixture</string><string name="email">test@example.invalid</string><string name="fullName">Meera Raj</string><string name="shoppingName">Meera</string></map>')
           # Check that an older photo note still opens and is removable after the upgrade.
-          photo=base64.b64encode(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR7kAAAAASUVORK5CYII=")).decode()
-          if shutil.which("convert"):
-              photo=base64.b64encode(sp.check_output(["convert","welcome-0.png","-resize","160x320","jpeg:-"])).decode()
+          photo=base64.b64encode(sp.check_output(["java","-cp","/tmp","Preview","welcome-0.png","144"])).decode()
+          assert len(photo)<140000 and photo.startswith("/9j/")
           legacy=ET.Element("map")
           ET.SubElement(legacy,"string",name="items.").text=json.dumps([["This one","","note",False,photo,"Meera",""]])
           fixture_file('user.offline-fixture',ET.tostring(legacy))
@@ -217,13 +234,11 @@ jobs:
       - name: Preview offline emulator screens
         if: always()
         run: |
-          if command -v convert >/dev/null; then
-            for n in signin registration shopping compose notes search profile profile-dark shopping-dark tamil-dark; do
-              if [ -f "$n.png" ]; then
-                convert "$n.png" -resize 270x600 -quality 76 jpeg:- | base64 -w 2500 | sed "s/^/preview-$n /"
-              fi
-            done
-          fi
+          for n in signin registration shopping compose notes search profile profile-dark shopping-dark tamil-dark; do
+            if [ -f "$n.png" ]; then
+              java -cp /tmp Preview "$n.png" 252 | base64 -w 2500 | sed "s/^/preview-$n /"
+            fi
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
