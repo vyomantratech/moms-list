@@ -152,6 +152,7 @@ public class MainActivity extends ShoppingUi {
         scroll=put(frame,new ScrollView(this),0,true);scroll.setFillViewport(true);
         page=line(true);page.setGravity(Gravity.TOP);page.setPadding(dp(16),dp(14),dp(16),dp(28));
         page.setFocusableInTouchMode(true);scroll.addView(page);
+        root.getViewTreeObserver().addOnGlobalLayoutListener(this::fitSearch);
         nav=put(frame,line(false),0,false);
         nav.setBackgroundColor(WHITE);nav.setPadding(dp(4),dp(5),dp(4),dp(5));
         showOnStart=getLastNonConfigurationInstance()==null;
@@ -308,9 +309,14 @@ public class MainActivity extends ShoppingUi {
     boolean invalid(EditText field,String message){
         field.requestFocus();field.setError(message);return false;
     }
+    @Override void fieldLabel(LinearLayout p,String title){
+        if(p==page&&me.isEmpty()&&authMode==REGISTER)put(p,label(title,13,INK,true),8,false);
+        else super.fieldLabel(p,title);
+    }
     EditText person(LinearLayout parent,String title,String hint,String current,int max){
         fieldLabel(parent,title);
         EditText field=put(parent,input(hint,current),6,false);
+        if(parent==page)field.setMinHeight(dp(48));
         field.setContentDescription(title);field.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PERSON_NAME|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         limit(field,max);
         if(android.os.Build.VERSION.SDK_INT>=26&&title.equals(fullText()))field.setAutofillHints(View.AUTOFILL_HINT_NAME);
@@ -320,6 +326,8 @@ public class MainActivity extends ShoppingUi {
         fieldLabel(parent,title);
         FrameLayout box=put(parent,new FrameLayout(this),6,false);
         EditText e=input(fresh?t("At least 8 characters","குறைந்தது 8 எழுத்துகள்"):t("Enter password","கடவுச்சொல்லை உள்ளிடவும்"),"");
+        if(title.equals(confirmText()))e.setHint(t("Repeat your password","கடவுச்சொல்லை மீண்டும் உள்ளிடவும்"));
+        if(fresh)e.setMinHeight(dp(48));
         e.setContentDescription(title);e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
         e.setSaveEnabled(false);e.setTypeface(Typeface.DEFAULT);e.setPaddingRelative(dp(14),dp(10),dp(54),dp(10));
         if(android.os.Build.VERSION.SDK_INT>=26)e.setAutofillHints(fresh?"newPassword":View.AUTOFILL_HINT_PASSWORD);
@@ -349,8 +357,8 @@ public class MainActivity extends ShoppingUi {
         Button language=put(top,link(languages[lang],v->language()),2,false);
         if(!join&&!reset)withIcon(language,"language",GREEN);
         serif(put(page,label(join?signupText():reset?tr("Reset password|கடவுச்சொல் மீட்டமைப்பு|पासवर्ड रीसेट करें|ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸಿ|పాస్‌వర్డ్ రీసెట్|പാസ്‌വേഡ് പുനഃസജ്ജമാക്കുക"):
-            tr("Welcome back|மீண்டும் வருக|फिर से स्वागत है|ಮತ್ತೆ ಸ್ವಾಗತ|తిరిగి స్వాగతం|വീണ്ടും സ്വാഗതം"),29,INK,true),join?12:32,false));
-        sub(join?t("Use a nickname for shared lists, or we’ll use your first name.","குழுவில் புனைப்பெயர் அல்லது உங்கள் முதல் பெயர் தெரியும்."):
+            tr("Welcome back|மீண்டும் வருக|फिर से स्वागत है|ಮತ್ತೆ ಸ್ವಾಗತ|తిరిగి స్వాగతం|വീണ്ടും സ്വാഗതം"),29,INK,true),join?6:32,false));
+        sub(join?t("Shared lists use your nickname or first name.","குழுவில் புனைப்பெயர் அல்லது உங்கள் முதல் பெயர் தெரியும்."):
             reset?t("Enter your email and open the reset link on this phone.","இந்த மொபைலில் மின்னஞ்சல் இணைப்பைத் திறக்கவும்."):
             tr("Sign in to your shopping lists.|உங்கள் பட்டியல்களைப் பார்க்க உள்நுழையவும்.|अपनी सूचियों में साइन इन करें।|ನಿಮ್ಮ ಪಟ್ಟಿಗೆ ಲಾಗಿನ್ ಮಾಡಿ.|మీ జాబితాలకు లాగిన్ చేయండి.|ലിസ്റ്റുകൾ കാണാൻ ലോഗിൻ ചെയ്യുക."));
         if(Cloud.KEY.isEmpty())sub("Offline test build · sign-in unavailable.");
@@ -358,6 +366,7 @@ public class MainActivity extends ShoppingUi {
         aliasField=join?person(page,aliasText(),t("Nickname","புனைப்பெயர்"),registrationAlias,36):null;
         fieldLabel(page,emailText());
         emailField=put(page,input("you@example.com",lastMail),6,false);emailField.setContentDescription(emailText());
+        if(join)emailField.setMinHeight(dp(48));
         emailField.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         if(android.os.Build.VERSION.SDK_INT>=26)emailField.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS);
         EditText pw=reset?null:secret(page,passwordText(),join);
@@ -392,7 +401,7 @@ public class MainActivity extends ShoppingUi {
                     feedback(t("Check your email to confirm your account on this phone, then sign in.","மின்னஞ்சலில் கணக்கை உறுதி செய்து உள்நுழையவும்."),false);
                 }else signed(r);
             });
-        }),join||reset?18:2,false);
+        }),join?12:reset?18:2,false);
         authPrimary.setMinHeight(dp(52));
         doneKey(reset?emailField:join?repeat:pw,()->authPrimary.performClick());
         if(!reset){
@@ -832,7 +841,11 @@ public class MainActivity extends ShoppingUi {
         LinearLayout head=put(card,line(false),0,false);
         LinearLayout info=put(head,line(true),0,true);
         put(info,label(it.by.isEmpty()?t("Note","குறிப்பு"):it.by,14,GREEN,true),0,false);
-        if(it.time>0)put(info,label(android.text.format.DateUtils.getRelativeTimeSpanString(it.time,System.currentTimeMillis(),60000).toString(),12,MUTED,false),2,false);
+        if(it.time>0){
+            long now=System.currentTimeMillis();
+            String when=now-it.time<60000?t("Just now","இப்போது"):android.text.format.DateUtils.getRelativeTimeSpanString(it.time,now,60000).toString();
+            put(info,label(when,12,MUTED,false),2,false);
+        }
         put(head,iconButton("trash",t("Remove note","குறிப்பை நீக்கு"),MUTED,v->confirm(t("Remove note?","குறிப்பை நீக்கவா?"),
             room.isEmpty()?t("This also removes its photo.","இதனுடன் படமும் நீக்கப்படும்."):"This removes it from the list for everyone.",
             ()->{if(items.contains(it)){undo=encode();items.remove(it);save();}})),4,false);
@@ -851,7 +864,7 @@ public class MainActivity extends ShoppingUi {
     }
     Catalogue catalogue;
     final android.util.LruCache<String,Bitmap> images=new android.util.LruCache<>(48);
-    LinearLayout matches,fields,form,notesPanel;
+    LinearLayout matches,fields,form,notesPanel,basketHeader;
     Button finishButton;
     ImageButton erase,shareIcon;
     Button itemsTab,notesTab;
@@ -908,6 +921,19 @@ public class MainActivity extends ShoppingUi {
         timer.removeCallbacks(searchTask);
         if(matches!=null){matches.setVisibility(View.GONE);matches.removeAllViews();}
     }
+    // Keep matches in reach while typing and restore the header when the IME closes.
+    void fitSearch(){
+        if(tab!=0||me.isEmpty()||basketHeader==null||name==null||viewingNotes)return;
+        Rect visible=new Rect();root.getWindowVisibleDisplayFrame(visible);
+        boolean ime;
+        if(android.os.Build.VERSION.SDK_INT>=30&&root.getRootWindowInsets()!=null)
+            ime=root.getRootWindowInsets().isVisible(WindowInsets.Type.ime());
+        else ime=root.getRootView().getHeight()-visible.bottom>dp(120);
+        int desired=ime&&(name.hasFocus()||qty.hasFocus())?View.GONE:View.VISIBLE;
+        if(basketHeader.getVisibility()!=desired){
+            basketHeader.setVisibility(desired);scroll.scrollTo(0,0);
+        }
+    }
     void buildSearch(){
         form=put(page,line(true),16,false);
         FrameLayout search=put(form,new FrameLayout(this),0,false);
@@ -933,7 +959,7 @@ public class MainActivity extends ShoppingUi {
         });
         doneKey(qty,this::addItem);
         name.setOnFocusChangeListener((v,focus)->{
-            if(focus){timer.post(searchTask);scroll.post(()->scroll.smoothScrollTo(0,Math.max(0,form.getTop()-dp(12))));}
+            if(focus){timer.post(searchTask);scroll.scrollTo(0,0);}
             else hideMatches();
         });
         watch(name,()->{
@@ -946,11 +972,11 @@ public class MainActivity extends ShoppingUi {
     }
     void section(boolean notes){
         keyboard(getCurrentFocus());page.requestFocus();hideMatches();
-        viewingNotes=notes;render();scroll.scrollTo(0,0);
+        viewingNotes=notes;basketHeader.setVisibility(View.VISIBLE);render();scroll.scrollTo(0,0);
     }
     void paintTab(Button b,boolean on){
         b.setTextColor(on?GREEN:MUTED);b.setTextSize(14);
-        pad(b,4,6);ripple(b,bg(on?WHITE:Color.TRANSPARENT,12));
+        pad(b,4,6);ripple(b,bg(on?(dark?SOFT:WHITE):Color.TRANSPARENT,12));
         b.setSelected(on);b.setTypeface(Typeface.DEFAULT,on?Typeface.BOLD:Typeface.NORMAL);
     }
     String notesTitle(){return tr("Notes & photos|குறிப்புகள்|नोट और फ़ोटो|ಟಿಪ್ಪಣಿಗಳು|గమనికలు|കുറിപ്പുകൾ");}
@@ -975,19 +1001,24 @@ public class MainActivity extends ShoppingUi {
         b.setTextSize(16);b.setTextColor(danger?DANGER:INK);withIcon(b,icon,danger?DANGER:GREEN);
     }
     void basket(){
-        LinearLayout top=put(page,line(false),0,false);
+        basketHeader=put(page,line(true),0,false);
+        LinearLayout top=put(basketHeader,line(false),0,false);
         ImageView logo=put(top,new ImageView(this),0,false);square(logo,32);logo.setImageResource(R.drawable.basket);
         serif(put(top,label("Mom’s List",19,INK,true),9,true));
         shareIcon=put(top,iconButton("share",tr("Share|பகிர்|साझा करें|ಹಂಚಿಕೊಳ್ಳಿ|పంచుకోండి|പങ്കിടുക"),GREEN,v->share()),0,false);
         put(top,iconButton("more",t("List options","பட்டியல் விருப்பங்கள்"),INK,v->listMenu()),0,false);
-        if(!room.isEmpty()){status=sub("Syncing…");status.setOnClickListener(v->sync());}
-        LinearLayout header=put(page,line(false),12,false);
-        TextView listTitle=serif(put(header,label(room.isEmpty()?myList():title,27,INK,true),0,true));
+        if(!room.isEmpty()){
+            status=put(basketHeader,label("Syncing…",13,MUTED,false),5,false);status.setOnClickListener(v->sync());
+        }
+        LinearLayout header=put(basketHeader,line(false),12,false);
+        LinearLayout titleBox=put(header,line(false),0,true);
+        TextView listTitle=serif(put(titleBox,label(room.isEmpty()?myList():title,27,INK,true),0,false));
         listTitle.setMaxLines(2);listTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        listTitle.setCompoundDrawables(null,null,symbol("next",MUTED,17),null);
+        listTitle.setCompoundDrawables(null,null,symbol("down",MUTED,18),null);
+        listTitle.setCompoundDrawablePadding(dp(7));
         listTitle.setOnClickListener(v->screen(1));listTitle.setMinHeight(dp(48));listTitle.setGravity(Gravity.CENTER_VERTICAL);
         counter=put(header,label("",13,GREEN,true),6,false);counter.setMaxWidth(dp(130));counter.setGravity(Gravity.END);
-        bar=put(page,new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal),3,false);
+        bar=put(basketHeader,new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal),3,false);
         bar.setProgressTintList(android.content.res.ColorStateList.valueOf(dark?GREEN:0xff149c75));
         bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(EDGE));
         buildSearch();
@@ -1060,7 +1091,7 @@ public class MainActivity extends ShoppingUi {
         bar.setMax(Math.max(1,total));bar.setProgress(count);
         shareIcon.setVisibility(items.isEmpty()?View.GONE:View.VISIBLE);
         tools.setVisibility(items.isEmpty()&&undo==null?View.GONE:View.VISIBLE);
-        finishButton.setVisibility(items.isEmpty()||viewingNotes?View.GONE:View.VISIBLE);
+        finishButton.setVisibility(total==0||viewingNotes?View.GONE:View.VISIBLE);
         restore.setVisibility(undo==null?View.GONE:View.VISIBLE);
         itemsTab.setText(tr("Items|பொருட்கள்|सामान|ವಸ್ತುಗಳು|వస్తువులు|സാധനങ്ങൾ")+(total==0?"":"  "+total));
         notesTab.setText(notesTitle()+(notes==0?"":"  "+notes));
@@ -1099,7 +1130,9 @@ public class MainActivity extends ShoppingUi {
                 if(picked)label.setSpan(new android.text.style.StrikethroughSpan(),0,i.name.length(),0);
                 box.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);box.setText(label);box.setTextSize(16);decorate(box,i.name);
                 box.setTextColor(picked?MUTED:INK);box.setMinHeight(dp(54));box.setChecked(picked);
-                box.setButtonTintList(android.content.res.ColorStateList.valueOf(GREEN));
+                box.setButtonTintList(null);
+                box.setButtonDrawable(symbol(picked?"picked":"unpicked",picked?GREEN:MUTED,25));
+                box.setPadding(dp(6),dp(4),dp(4),dp(4));
                 box.setOnClickListener(v->{undo=encode();i.picked=box.isChecked();i.pickedBy=i.picked?author():"";save();});
                 put(row,iconButton("edit",t("Edit ","திருத்து ")+i.name,MUTED,v->edit(i)),3,false);
             }
