@@ -1,5 +1,7 @@
 """Generate a clean two-file Hostinger directory for ONE distribution channel."""
 import argparse
+import hashlib
+import ssl
 import json
 import re
 import shutil
@@ -24,11 +26,14 @@ def from_apk(apk, tools):
     info = output("aapt2", "dump", "badging")
     if not re.search("^package: name='" + re.escape(PACKAGE) + "'", info, re.M):
         raise ValueError("Unexpected Android package")
-    report = output("apksigner", "verify", "--print-certs")
-    matches = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})\s*$", report, re.M)
-    if len(matches) != 1:
-        raise ValueError("Expected one preview APK signer")
-    return [fingerprint(matches[0])]
+    # Recent SDKs show multiple SDK ranges or algorithm labels for the same signer.
+    # Hash the verified certificate bytes instead of depending on those display labels.
+    report = output("apksigner", "verify", "--print-certs", "--print-certs-pem")
+    blocks = re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", report, re.S)
+    certs = {hashlib.sha256(ssl.PEM_cert_to_DER_cert(block)).hexdigest() for block in blocks}
+    if len(certs) != 1:
+        raise ValueError(f"Expected one distinct preview signing certificate, found {len(certs)}")
+    return [fingerprint(certs.pop())]
 
 
 def main():
