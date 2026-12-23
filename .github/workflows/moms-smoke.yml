@@ -153,7 +153,9 @@ jobs:
           no_catalogue()
           screen('shopping')
           find('Notes & photos 1',True)
+          screen('photo-note')
           find('View photo',True)
+          screen('photo-viewer')
           find('Close',True)
           find('Remove note',True)
           find('OK',True)
@@ -193,7 +195,7 @@ jobs:
           find('All done!')
           shell('am','force-stop','com.vyomantra.momslist')
           start(5)
-          find('Rice\n2 kg')
+          assert find('Rice\n2 kg').get('checked')=='true'
           type_in('Search products','soap')
           find('Profile',True,'Button')
           no_keyboard()
@@ -234,11 +236,13 @@ jobs:
       - name: Preview offline emulator screens
         if: always()
         run: |
-          for n in signin registration shopping compose notes search profile profile-dark shopping-dark tamil-dark; do
+          echo "::group::Offline fixture thumbnails"
+          for n in signin registration shopping compose notes photo-note search profile profile-dark shopping-dark tamil-dark; do
             if [ -f "$n.png" ]; then
               java -cp /tmp Preview "$n.png" 252 | base64 -w 2500 | sed "s/^/preview-$n /"
             fi
           done
+          echo "::endgroup::"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
