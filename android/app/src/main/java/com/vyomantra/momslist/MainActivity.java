@@ -34,13 +34,17 @@ public class MainActivity extends ShoppingUi {
     }
     @Override protected void onStart(){
         super.onStart();
-        started=true;timer.post(tick);if(showOnStart&&!sharing)showWelcome();
+        started=true;alerts.restoreAlerts();timer.post(tick);if(showOnStart&&!sharing)showWelcome();
         showOnStart=false;
         sharing=false;
     }
     @Override protected void onResume(){
         super.onResume();
         sharing=false;
+        if(alerts.returningFromSettings){
+            alerts.returningFromSettings=false;
+            if(!me.isEmpty()&&tab==3)screen(3);
+        }
     }
     @Override protected void onStop(){
         started=false;timer.removeCallbacks(tick);dismissWelcome();
@@ -157,6 +161,7 @@ public class MainActivity extends ShoppingUi {
         nav.setBackgroundColor(WHITE);nav.setPadding(dp(4),dp(5),dp(4),dp(5));
         showOnStart=getLastNonConfigurationInstance()==null;
         if(state!=null&&state.getString("owner","").equals(me)){
+            alerts.permissionOwner=state.getString("permissionOwner","");
             authMode=state.getInt("auth");lastMail=state.getString("mail","");
             registrationName=state.getString("registration","");registrationAlias=state.getString("alias","");
             viewingNotes=state.getBoolean("notes");
@@ -169,7 +174,7 @@ public class MainActivity extends ShoppingUi {
         if(state==null)incoming(getIntent());
     }
     @Override protected void onSaveInstanceState(Bundle b){
-        super.onSaveInstanceState(b);b.putInt("tab",tab);b.putString("owner",me);b.putString("room",room);
+        super.onSaveInstanceState(b);b.putString("permissionOwner",alerts.permissionOwner);b.putInt("tab",tab);b.putString("owner",me);b.putString("room",room);
         if(me.isEmpty()){
             rememberForm();b.putInt("auth",authMode);b.putString("mail",lastMail);
             b.putString("registration",registrationName);b.putString("alias",registrationAlias);
@@ -259,7 +264,7 @@ public class MainActivity extends ShoppingUi {
                 prefs.edit().remove("items").apply();
             });
         }
-        if(account.getBoolean("alerts",false))Alerts.schedule(this,true);
+        alerts.nextAlertCheck=0;alerts.restoreAlerts();alerts.refreshAlerts();
         if("recover".equals(cloud.prefs.getString("flow",""))){
             cloud.prefs.edit().remove("flow").apply();changePassword();
         }
@@ -425,6 +430,7 @@ public class MainActivity extends ShoppingUi {
     }
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);incoming(i);}
     void incoming(Intent i){
+        if(alerts.openAlert(i))return;
         android.net.Uri u=i.getData();
         if(u!=null&&"com.vyomantra.momslist".equals(u.getScheme())&&"login".equals(u.getHost())&&me.isEmpty()){
             String code=u.getQueryParameter("code"),verifier=cloud.prefs.getString("verifier",null);
@@ -481,7 +487,7 @@ public class MainActivity extends ShoppingUi {
     }
     void selectRoom(String id,String label){
         account.edit().putString("current",id).putString("title."+id,label).apply();
-        openAccount();screen(0);sync();
+        openAccount();Alerts.dismiss(this,id);screen(0);sync();
     }
     void rooms(){
         heading(groups());
@@ -496,8 +502,7 @@ public class MainActivity extends ShoppingUi {
         if(busy){msg.setText("Showing saved groups");return;}
         call(Cloud.obj("action","groups"),r->{
             JSONArray a=r.getJSONArray("groups");
-            account.edit().putString("groups",a.toString()).apply();
-            Alerts.check(this,account,a);
+            Alerts.check(this,me,a);
             msg.setText(a.length()==0?"Start a household or join one with a link.":"Tap a group to open its list.");
             groupRows(list,a);
         });
@@ -519,7 +524,7 @@ public class MainActivity extends ShoppingUi {
     }
     final android.os.Handler timer=new android.os.Handler(android.os.Looper.getMainLooper());
     final Runnable tick=new Runnable(){public void run(){
-        if(started){sync();timer.postDelayed(this,9000);}
+        if(started){sync();alerts.refreshAlerts();timer.postDelayed(this,9000);}
     }};
     void sync(){
         if(!started||me.isEmpty()||room.isEmpty()||loading||tab!=0||busy)return;
@@ -551,6 +556,7 @@ public class MainActivity extends ShoppingUi {
                         account.edit().putLong("rev."+id,r.optLong("rev")).putBoolean("dirty."+id,false).putString(k,encode()).apply();
                         render();
                     }
+                    if(started)Alerts.seen(this,account,id,r.optLong("rev",-1));
                     if(status!=null)status.setText(account.getBoolean("dirty."+id,false)?"Saving changes…":"Synced · "+title);
                 });
             }catch(Exception ex){runOnUiThread(()->{loading=false;if(status!=null&&room.equals(id))status.setText("Not synced · tap to retry");});}
@@ -688,19 +694,12 @@ public class MainActivity extends ShoppingUi {
         setting(optionsBox,"moon",tr("Dark mode|இருள் முறை|डार्क मोड|ಡಾರ್ಕ್ ಮೋಡ್|డార్క్ మోడ్|ഡാർക്ക് മോഡ്"),"",dark,v->{
             prefs.edit().putBoolean("dark",!dark).apply();recreate();
         });
-        boolean notify=account.getBoolean("alerts",false);
-        setting(optionsBox,"bell",tr("Group notifications|குழு அறிவிப்புகள்|समूह सूचनाएँ|ಗುಂಪಿನ ಸೂಚನೆಗಳು|గ్రూప్ నోటిఫికేషన్లు|ഗ്രൂപ്പ് അറിയിപ്പുകൾ"),"",notify,v->{
-            if(!notify&&android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0){
-                requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},23);return;
-            }
-            notifications(!notify);
-        });
-        if(notify)put(page,label(t("Checks periodically in the background.","பின்னணியில் அவ்வப்போது சரிபார்க்கும்."),12,MUTED,false),7,false);
+        alerts.notificationOptions(optionsBox);
         put(page,label(tr("Account|கணக்கு|खाता|ಖಾತೆ|ఖాతా|അക്കൗണ്ട്"),14,MUTED,true),20,false);
         setting(card(page,8,0),"lock",tr("Change password|கடவுச்சொல்லை மாற்று|पासवर्ड बदलें|ಪಾಸ್‌ವರ್ಡ್ ಬದಲಿಸಿ|పాస్‌వర్డ్ మార్చు|പാസ്‌വേഡ് മാറ്റുക"),"",null,v->changePassword());
         Button logout=action(tr("Sign out|வெளியேறு|लॉग आउट|ಲಾಗ್ ಔಟ್|లాగ్ అవుట్|ലോഗ് ഔട്ട്"),Color.TRANSPARENT,v->confirm("Sign out?","Local lists stay on this phone for your next sign-in.",()->{
             if(busy||loading){tip("Please wait for sync to finish.");return;}
-            Alerts.schedule(this,false);
+            Alerts.stop(this);alerts.permissionOwner="";
             String token=cloud.prefs.getString("access","");
             cloud.prefs.edit().clear().apply();
             Cloud.IO.execute(()->{try{cloud.request("/auth/v1/logout?scope=local",new JSONObject(),token);}catch(Exception ignored){}});
@@ -708,12 +707,10 @@ public class MainActivity extends ShoppingUi {
         }));logout.setTextColor(DANGER);
         centered(page,"Mom’s List  ·  Vyomantra Technologies",12,MUTED,false,5);
     }
-    void notifications(boolean on){
-        account.edit().putBoolean("alerts",on).apply();Alerts.schedule(this,on);screen(3);
-    }
-    public void onRequestPermissionsResult(int code,String[] p,int[] g){
+    final AlertOptions alerts=new AlertOptions(this);
+    @Override public void onRequestPermissionsResult(int code,String[] p,int[] g){
         super.onRequestPermissionsResult(code,p,g);
-        if(code==23)notifications(g.length>0&&g[0]==0);
+        alerts.permissionResult(code,g);
     }
     void loadProfile(){
         String id=me;
