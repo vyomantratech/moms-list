@@ -172,6 +172,12 @@ abstract class ShoppingUi extends Activity {
                     case "moon":c.drawArc(3,3,21,21,10,250,false,p);c.drawArc(10,0,24,14,105,141,false,p);break;
                     case "lock":c.drawRoundRect(5,10,19,21,2,2,p);c.drawArc(8,3,16,15,180,180,false,p);line(c,12,14,12,17);break;
                     case "bell":line(c,3,18,21,18,19,15,19,10);c.drawArc(5,3,19,17,180,180,false,p);line(c,5,10,5,15,3,18);line(c,10,21,14,21);break;
+                    case "picked":
+                        p.setStyle(Paint.Style.FILL);c.drawRoundRect(2,2,22,22,6,6,p);
+                        p.setColor(PAPER);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.4f);
+                        line(c,7,12,11,16,17,9);break;
+                    case "unpicked":c.drawRoundRect(3,3,21,21,5,5,p);break;
+                    case "down":line(c,6,9,12,15,18,9);break;
                     case "check":line(c,4,12,10,18,20,6);break;
                     case "next":line(c,9,6,15,12,9,18);break;
                     case "back":line(c,10,5,3,12,10,19);line(c,3,12,21,12);break;
