@@ -55,7 +55,11 @@ public final class AlertChecks extends Instrumentation {
         SystemClock.sleep(550);
     }
     StatusBarNotification[] active(){
-        return Alerts.manager(target).getActiveNotifications();
+        ArrayList<StatusBarNotification> notices=new ArrayList<>();
+        for(StatusBarNotification n:Alerts.manager(target).getActiveNotifications()){
+            if((n.getNotification().flags&Notification.FLAG_GROUP_SUMMARY)==0)notices.add(n);
+        }
+        return notices.toArray(new StatusBarNotification[0]);
     }
     StatusBarNotification byTag(String id){
         for(StatusBarNotification n:active())if(id.equals(n.getTag()))return n;
@@ -63,7 +67,13 @@ public final class AlertChecks extends Instrumentation {
     }
     void waitCount(int n){
         for(int i=0;i<30&&active().length!=n;i++)SystemClock.sleep(100);
-        expect(active().length==n,n+" active notifications");
+        StatusBarNotification[] all=Alerts.manager(target).getActiveNotifications();
+        report.append("Android records: ").append(all.length);
+        for(StatusBarNotification entry:all)report.append(" [").append(entry.getId()).append(' ')
+            .append(entry.getTag()).append(" flags=").append(entry.getNotification().flags).append(']');
+        report.append(" observed revisions ").append(app.account.getLong("alert."+HOME,-1))
+            .append('/').append(app.account.getLong("alert."+FLAT,-1)).append('\n');
+        expect(active().length==n,n+" individual notifications, found "+active().length);
     }
     void runChecks()throws Exception{
         target=getTargetContext();
