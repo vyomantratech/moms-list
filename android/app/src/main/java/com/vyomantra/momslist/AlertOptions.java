@@ -81,7 +81,18 @@ final class AlertOptions {
         boolean opted=a.account.getBoolean("alerts",false),allowed=Alerts.permitted(a);
         String label=a.tr("Group notifications|குழு அறிவிப்புகள்|समूह सूचनाएँ|ಗುಂಪಿನ ಸೂಚನೆಗಳು|గ్రూప్ నోటిఫికేషన్లు|ഗ്രൂപ്പ് അറിയിപ്പുകൾ");
         a.setting(box,"bell",label,"",opted&&allowed,v->{
-            tripButton=null;
+            if(opted&&allowed){notifications(false);return;}
+            if(android.os.Build.VERSION.SDK_INT>=33&&a.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=0){
+                if(a.prefs.getBoolean("alertPermissionAsked",false)&&!a.shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)){
+                    systemAlerts();return;
+                }
+                permissionOwner=a.me;
+                a.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},23);return;
+            }
+            if(!Alerts.permitted(a)){systemAlerts();return;}
+            notifications(true);
+        });
+        tripButton=null;
         if(opted&&allowed){
             a.put(a.page,a.label(a.tr("Live shopping checks your groups about every 9 seconds, even with the screen off. It uses extra data and battery. Otherwise, background checks can take 15 minutes or more.|திரை அணைந்தாலும் சுமார் 9 வினாடிகளுக்கு ஒருமுறை சரிபார்க்கும். அதிக டேட்டா மற்றும் பேட்டரி தேவை. சாதாரணமாக 15 நிமிடங்கள் அல்லது கூடுதல் நேரம் ஆகலாம்.|लाइव मोड में स्क्रीन बंद होने पर भी लगभग हर 9 सेकंड में जाँच होती है। डेटा और बैटरी अधिक लगती है। सामान्य जाँच में 15 मिनट या अधिक लग सकते हैं।|ಲೈವ್ ಮೋಡ್ ಪ್ರತಿ 9 ಸೆಕೆಂಡಿಗೆ ಪರಿಶೀಲಿಸುತ್ತದೆ. ಹೆಚ್ಚು ಡೇಟಾ ಮತ್ತು ಬ್ಯಾಟರಿ ಬಳಸುತ್ತದೆ. ಸಾಮಾನ್ಯವಾಗಿ 15 ನಿಮಿಷ ಅಥವಾ ಹೆಚ್ಚು ಬೇಕಾಗಬಹುದು.|లైవ్ మోడ్ ప్రతి 9 సెకన్లకు తనిఖీ చేస్తుంది. ఎక్కువ డేటా, బ్యాటరీ వాడుతుంది. సాధారణంగా 15 నిమిషాలు లేదా ఎక్కువ పట్టవచ్చు.|ലൈവ് മോഡ് 9 സെക്കൻഡ് ഇടവിട്ട് പരിശോധിക്കും. കൂടുതൽ ഡാറ്റയും ബാറ്ററിയും ഉപയോഗിക്കും. സാധാരണയായി 15 മിനിറ്റോ കൂടുതലോ എടുക്കാം."),13,a.MUTED,false),9,false);
             tripButton=a.put(a.page,a.button("",a.SOFT,v->toggleTrip()),10,false);
