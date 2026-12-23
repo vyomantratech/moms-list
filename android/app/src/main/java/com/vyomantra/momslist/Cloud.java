@@ -55,6 +55,18 @@ final class Cloud {
             return data;
         }finally{h.disconnect();}
     }
+    // These names are for display only. Group permissions are enforced by the server.
+    static String displayValue(JSONObject metadata,String field){
+        if(metadata==null || metadata.isNull(field))return "";
+        return metadata.optString(field,"").replaceAll("[\\p{Cntrl}]+"," ").trim();
+    }
+    void storeIdentity(JSONObject user){
+        JSONObject metadata=user.optJSONObject("user_metadata");
+        String full=displayValue(metadata,"full_name");
+        if(full.isEmpty())full=displayValue(metadata,"name");
+        prefs.edit().putString("fullName",full)
+            .putString("shoppingName",displayValue(metadata,"display_name")).apply();
+    }
     boolean login(String path,JSONObject params)throws Exception{
         if(path.equals("signup")||path.equals("recover")){
             params.put("code_challenge",challenge(path));
@@ -66,15 +78,28 @@ final class Cloud {
         JSONObject user=data.getJSONObject("user");
         String id=user.getString("id");
         if(path.contains("refresh_token")&&!uid().equals(id))throw new IOException("Account changed");
+        storeIdentity(user);
+        if(!path.contains("pkce"))prefs.edit().remove("flow").apply();
         prefs.edit().putString("uid",id).putString("email",user.optString("email"))
             .putString("access",data.getString("access_token")).putString("refresh",data.getString("refresh_token"))
             .putLong("expires",System.currentTimeMillis()+1000L*data.optLong("expires_in",3600)).remove("verifier").apply();
         return true;
     }
-    JSONObject rpc(JSONObject p)throws Exception{
+    private String access()throws Exception{
         if(uid().isEmpty())throw new IOException("Please sign in again");
-        if(System.currentTimeMillis()+90000>=prefs.getLong("expires",0))
-            login("token?grant_type=refresh_token",obj("refresh_token",prefs.getString("refresh","")));
-        return request("/rest/v1/rpc/shopping",obj("p",p),prefs.getString("access",""));
+        if(System.currentTimeMillis()+90000>=prefs.getLong("expires",0)){
+            if(!login("token?grant_type=refresh_token",obj("refresh_token",prefs.getString("refresh",""))))
+                throw new IOException("Please sign in again");
+        }
+        return prefs.getString("access","");
+    }
+    JSONObject updateUser(JSONObject changes)throws Exception{
+        JSONObject user=request("/auth/v1/user",changes,access());
+        if(!uid().equals(user.optString("id")))throw new IOException("Account changed");
+        storeIdentity(user);
+        return user;
+    }
+    JSONObject rpc(JSONObject p)throws Exception{
+        return request("/rest/v1/rpc/shopping",obj("p",p),access());
     }
 }
