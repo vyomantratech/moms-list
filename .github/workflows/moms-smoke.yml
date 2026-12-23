@@ -36,7 +36,7 @@ jobs:
           adb shell svc data disable
           adb install app-debug.apk
           stat -c "%s bytes" app-debug.apk
-      - name: Exercise list in both languages without connectivity
+      - name: Check onboarding, notes, shopping and profile offline
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           python3 - <<'PY'
@@ -53,87 +53,177 @@ jobs:
               assert ET.fromstring(saved).find("./int[@name='nextQuote']").get("value")==str(expected),saved
               print('Verified rotation position',index)
               time.sleep(1.8)
-          def find(text, tap=False):
+          def nodes():
+              time.sleep(.35)
+              for attempt in range(3):
+                  info=shell('uiautomator','dump','/sdcard/ui.xml')
+                  if "dumped" in info.lower():
+                      return [n for n in ET.fromstring(shell('cat','/sdcard/ui.xml')).iter('node') if n.get("package")=="com.vyomantra.momslist"]
+                  time.sleep(.5)
+              raise AssertionError("Accessibility tree unavailable")
+          def clean(s):
+              return " ".join(s.split())
+          def find(text,tap=False,kind=None):
               for i in range(3):
-                  time.sleep(.4)
-                  shell('uiautomator','dump','/sdcard/ui.xml')
-                  xml=shell('cat','/sdcard/ui.xml')
-                  nodes=list(ET.fromstring(xml).iter('node'))
-                  for n in nodes:
-                      if any(" ".join(text.split())==" ".join(val.split()) for val in (n.get('text',''),n.get('content-desc',''))):
+                  all_nodes=nodes()
+                  for n in all_nodes:
+                      if kind and not n.get('class','').endswith(kind): continue
+                      if any(clean(text)==clean(val) for val in (n.get('text',''),n.get('content-desc',''))):
                           if tap:
                               a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+                              if c<=a or d<=b: continue
                               shell('input','tap',(a+c)//2,(b+d)//2)
                           print('Found',text)
-                          return
-              print([n.get('text') for n in nodes])
+                          return n
+                  if i==0 and tap:
+                      shell('input','swipe',355,1000,355,330,400)
+              print([(n.get('text'),n.get('content-desc')) for n in all_nodes])
               print(shell('logcat','-b','crash','-d')[-1800:])
               raise AssertionError(text)
+          def type_in(label,text):
+              find(label,True,'EditText')
+              time.sleep(.55)
+              shell('input','text',text)
+              time.sleep(.45)
+          def no_keyboard():
+              time.sleep(.65)
+              assert 'mInputShown=true' not in shell('dumpsys','input_method'),"Unexpected keyboard"
           def screen(name):
+              time.sleep(.45)
               with open(name+'.png','wb') as image:
                   image.write(sp.check_output(['adb','exec-out','screencap','-p']))
+          def no_catalogue():
+              texts={n.get('text','') for n in nodes()}
+              assert not texts.intersection({'Catalogue','Rice','Ponni rice','Quick picks','All categories'}),texts
+          def fixture_file(filename,data):
+              sp.run(['adb','shell','run-as com.vyomantra.momslist sh -c "cat > shared_prefs/'+filename+'.xml"'],input=data,check=True)
+          def saved():
+              raw=shell('run-as','com.vyomantra.momslist','cat','shared_prefs/user.offline-fixture.xml')
+              return json.loads(ET.fromstring(raw).find("./string[@name='items.']").text)
+          import json,base64,shutil
           for index in range(4):
               start(index)
               if index==0:
                   find("Sign in")
+                  no_keyboard()
                   screen("signin")
+                  find("Create account",True)
+                  find("Full name")
+                  find("Confirm password")
+                  find("Shopping name (optional)")
+                  screen("registration")
+                  find("Create account",True,"Button")
+                  assert find("Full name",False,"EditText").get("focused")=="true"
+                  print("Registration requires a name")
+              if index==1:
+                  find('Forgot password?',True)
+                  find('Send reset link')
+                  screen('recovery')
+                  shell('input','keyevent','4')
+                  find('Welcome back')
               shell('am','force-stop','com.vyomantra.momslist')
-          # Synthetic offline cache fixture on this disposable emulator only.
-          fixture=b'<map><string name="uid">offline-fixture</string><string name="email">test@example.invalid</string></map>'
-          sp.run(['adb','shell','run-as com.vyomantra.momslist sh -c "cat > shared_prefs/company_account.xml"'],input=fixture,check=True)
+          # Disposable offline fixture. No credentials or real user data.
+          fixture_file('company_account',b'<map><string name="uid">offline-fixture</string><string name="email">test@example.invalid</string><string name="fullName">Meera Raj</string><string name="shoppingName">Meera</string></map>')
+          # Check that an older photo note still opens and is removable after the upgrade.
+          photo=base64.b64encode(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR7kAAAAASUVORK5CYII=")).decode()
+          if shutil.which("convert"):
+              photo=base64.b64encode(sp.check_output(["convert","welcome-0.png","-resize","160x320","jpeg:-"])).decode()
+          legacy=ET.Element("map")
+          ET.SubElement(legacy,"string",name="items.").text=json.dumps([["This one","","note",False,photo,"Meera",""]])
+          fixture_file('user.offline-fixture',ET.tostring(legacy))
           start(4)
-          with open('shopping.png','wb') as image:
-              image.write(sp.check_output(['adb','exec-out','screencap','-p']))
-          find('Rice',True)
-          shell('input','text','2')
-          time.sleep(.6);shell('input','keyevent','111')
+          no_keyboard()
+          no_catalogue()
+          screen('shopping')
+          find('Notes & photos 1',True)
+          find('View photo',True)
+          find('Close',True)
+          find('Remove note',True)
+          find('OK',True)
+          find('No notes yet')
+          find('Add note or photo',True)
+          screen('compose')
+          type_in('What should the shopper know?','Fresh%sonly')
+          shell('input','keyevent','111')
+          find('Post',True)
+          find('Fresh only')
+          find('Meera')
+          screen('notes')
+          assert saved()[0][5]=='Meera' and saved()[0][7]>0
+          find('Remove note',True)
+          find('OK',True)
+          find('Items',True)
+          no_catalogue()
+          type_in('Search products','ponni')
+          find('Ponni rice')
+          screen('search')
+          find('Ponni rice',True)
+          no_keyboard()
           find('+ Add',True)
+          find('Ponni rice\n1 kg')
+          find('Undo',True)
+          type_in('Search products','Specialmix')
+          find('+ Add',True)
+          find('Specialmix\n1 pcs')
+          find('Undo',True)
+          type_in('Search products','rice')
+          find('Rice',True,'TextView')
+          type_in('Qty','2')
+          find('+ Add',True)
+          no_keyboard()
           find('Rice\n2 kg',True)
-          find('1 of 1 picked  ·  All done!')
+          find('1 of 1 picked')
+          find('All done!')
           shell('am','force-stop','com.vyomantra.momslist')
           start(5)
           find('Rice\n2 kg')
-          find('Catalogue',True)
-          time.sleep(1)
-          screen("catalogue")
-          shell('input','keyevent','4')
-          time.sleep(.5)
-          find('Profile',True)
+          type_in('Search products','soap')
+          find('Profile',True,'Button')
+          no_keyboard()
+          find('Meera Raj')
+          screen('profile')
+          find('Edit profile',True)
+          find('Meera',False,'EditText')
+          screen('edit-profile')
+          find('Cancel',True)
           find('Dark mode',True)
-          time.sleep(.7)
-          find('Light mode')
-          screen("profile-dark")
-          find('Basket',True)
+          time.sleep(1)
+          find('Dark mode')
+          screen('profile-dark')
+          find('Basket',True,'Button')
+          find('Clear search',True)
+          no_catalogue()
           screen('shopping-dark')
+          find('Profile',True,'Button')
           find('English',True)
           find('தமிழ்',True)
-          find('அரிசி',True)
-          shell('input','keyevent','111')
+          find('கூடை',True,'Button')
+          type_in('தேடு','arisi')
+          find('அரிசி',True,'TextView')
           find('+ சேர்',True)
           find('அரிசி\n1 kg')
           find('1 / 2')
           screen('tamil-dark')
-          import json
           def verify_saved_basket():
-              raw=shell('run-as','com.vyomantra.momslist','cat','shared_prefs/user.offline-fixture.xml')
-              rows=json.loads(ET.fromstring(raw).find("./string[@name='items.']").text)
+              rows=saved()
               assert [r[:4] for r in rows]==[['Rice','2','kg',True],['அரிசி','1','kg',False]],rows
               print('Saved both entries with correct amounts and check states')
           verify_saved_basket()
-          xml=ET.fromstring(shell('cat','/sdcard/ui.xml'))
-          area=next(n for n in xml.iter('node') if n.get("class")=="android.widget.ScrollView")
-          x,y,right,bottom=map(int,re.findall(r'\d+',area.get('bounds')))
-          print('Scroll area', x,y,right,bottom)
-          shell('input','swipe',(x+right)//2,bottom-40,(x+right)//2,y+70,550)
-          time.sleep(1)
-          screen('completed-items')
-          shell('uiautomator','dump','/sdcard/ui.xml')
-          print([n.get('text') for n in ET.fromstring(shell('cat','/sdcard/ui.xml')).iter('node')])
           shell('am','force-stop','com.vyomantra.momslist')
           start(6)
           find('1 / 2')
           verify_saved_basket()
           PY
+      - name: Preview offline emulator screens
+        if: always()
+        run: |
+          if command -v convert >/dev/null; then
+            for n in signin registration shopping compose notes search profile profile-dark shopping-dark tamil-dark; do
+              if [ -f "$n.png" ]; then
+                convert "$n.png" -resize 270x600 -quality 76 jpeg:- | base64 -w 2500 | sed "s/^/preview-$n /"
+              fi
+            done
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
