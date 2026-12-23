@@ -1,0 +1,197 @@
+package com.vyomantra.momslist;
+
+import android.app.*;
+import android.content.res.ColorStateList;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.text.*;
+import android.view.*;
+import android.widget.*;
+
+/** Shared visual primitives for the native phone UI. No icon font or network resources. */
+abstract class ShoppingUi extends Activity {
+    int GREEN=0xff096451, INK=0xff16332d, SOFT=0xffdff3e9,
+        PAPER=0xfff7f8f4, GOLD=0xffffedc7, MUTED=0xff556b66, WHITE=Color.WHITE,
+        EDGE=0xffdbe4de, DANGER=0xffb13632, WASH=0xffebf3ee;
+    boolean dark;
+
+    void palette(){
+        if(dark){
+            setTheme(android.R.style.Theme_Material_NoActionBar);
+            PAPER=0xff0e1919; WHITE=0xff192827; INK=0xfff1f6ef; GREEN=0xff89e3bd;
+            MUTED=0xffacc2bb; GOLD=0xff493c23; SOFT=0xff20453b;
+            EDGE=0xff314541; DANGER=0xffffafa6; WASH=0xff1b302d;
+        }
+    }
+    int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
+    GradientDrawable bg(int color,int radius){
+        GradientDrawable d=new GradientDrawable();
+        d.setCornerRadius(dp(radius)); d.setColor(color); return d;
+    }
+    LinearLayout line(boolean vertical){
+        LinearLayout l=new LinearLayout(this);
+        l.setOrientation(vertical?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        return l;
+    }
+    <T extends View> T put(LinearLayout l,T view,int gap,boolean fill){
+        boolean vertical=l.getOrientation()==LinearLayout.VERTICAL;
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(vertical?-1:fill?0:-2,-2,fill?1:0);
+        if(vertical)p.topMargin=dp(gap); else p.setMarginStart(dp(gap));
+        l.addView(view,p); return view;
+    }
+    TextView label(String s,int size,int color,boolean bold){
+        TextView t=new TextView(this); t.setText(s); t.setTextColor(color);
+        t.setTextSize(size); if(bold)t.setTypeface(Typeface.DEFAULT_BOLD); return t;
+    }
+
+    GradientDrawable border(int color,int stroke,int radius){
+        GradientDrawable d=bg(color,radius);
+        d.setStroke(Math.max(1,dp(1)),stroke);return d;
+    }
+    void pad(View v,int x,int y){v.setPadding(dp(x),dp(y),dp(x),dp(y));}
+    void square(View v,int size){v.getLayoutParams().width=dp(size);v.getLayoutParams().height=dp(size);}
+    void ripple(View v,Drawable d){
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x257a9b8b),d,null));
+    }
+    LinearLayout card(LinearLayout parent,int gap,int padding){
+        LinearLayout box=put(parent,line(true),gap,false);
+        box.setBackground(border(WHITE,EDGE,20));pad(box,padding,padding);return box;
+    }
+    TextView centered(LinearLayout parent,String s,int size,int color,boolean bold,int gap){
+        TextView text=put(parent,label(s,size,color,bold),gap,false);
+        text.setGravity(Gravity.CENTER);return text;
+    }
+    TextView serif(TextView t){
+        t.setTypeface(Typeface.create("serif",Typeface.BOLD));return t;
+    }
+    void rule(LinearLayout parent,int gap){
+        View divider=put(parent,new View(this),gap,parent.getOrientation()==LinearLayout.HORIZONTAL);
+        divider.setBackgroundColor(EDGE);divider.getLayoutParams().height=Math.max(1,dp(1));
+    }
+    Button button(String s,int color,View.OnClickListener action){
+        Button b=new Button(this); b.setAllCaps(false); b.setText(s);
+        b.setTextSize(15);b.setLetterSpacing(0);b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));
+        b.setTextColor(color==GREEN?PAPER:color==GOLD?INK:GREEN);
+        ripple(b,color==WHITE?border(WHITE,EDGE,14):bg(color,14));
+        pad(b,13,9);b.setStateListAnimator(null);b.setElevation(0);
+        b.setOnClickListener(action);return b;
+    }
+    Button link(String s,View.OnClickListener click){
+        Button b=button(s,Color.TRANSPARENT,click);pad(b,6,2);b.setTextSize(14);return b;
+    }
+    EditText input(String hint,String value){
+        EditText e=new EditText(this);
+        e.setSingleLine();e.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);e.setHint(hint);
+        e.setText(value);e.setTextSize(16);e.setTextColor(INK);e.setHintTextColor(MUTED);
+        e.setContentDescription(hint);e.setMinHeight(dp(52));
+        StateListDrawable box=new StateListDrawable();
+        box.addState(new int[]{android.R.attr.state_focused},border(WHITE,GREEN,14));
+        box.addState(new int[]{},border(WHITE,EDGE,14));e.setBackground(box);pad(e,14,10);
+        return e;
+    }
+    void limit(EditText e,int max){e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(max)});}
+    void fieldLabel(LinearLayout p,String title){
+        put(p,label(title,13,INK,true),14,false);
+    }
+    void keyboard(View v){
+        if(v==null)return;
+        ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE))
+            .hideSoftInputFromWindow(v.getWindowToken(),0);
+        v.clearFocus();
+    }
+    void watch(EditText field,Runnable changed){
+        field.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){}
+            public void afterTextChanged(Editable e){changed.run();}
+        });
+    }
+    void doneKey(EditText e,Runnable action){
+        e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        e.setOnEditorActionListener((v,id,event)->{
+            if(event==null||event.getAction()==KeyEvent.ACTION_UP)action.run();
+            return true;
+        });
+    }
+    Dialog sheet(LinearLayout body){
+        keyboard(getCurrentFocus());
+        Dialog d=new Dialog(this);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        ScrollView holder=new ScrollView(this);
+        holder.setBackground(bg(PAPER,24));pad(body,20,16);
+        body.setFocusableInTouchMode(true);holder.addView(body);body.requestFocus();
+        d.setContentView(holder);
+        Window w=d.getWindow();w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        w.setGravity(Gravity.BOTTOM);
+        d.show();w.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels,dp(520)),-2);
+        return d;
+    }
+    ImageButton iconButton(String icon,String title,int color,View.OnClickListener action){
+        ImageButton b=new ImageButton(this);b.setImageDrawable(symbol(icon,color,22));
+        b.setContentDescription(title);b.setMinimumWidth(dp(48));b.setMinimumHeight(dp(48));
+        pad(b,10,10);ripple(b,bg(Color.TRANSPARENT,24));b.setOnClickListener(action);return b;
+    }
+    void withIcon(TextView t,String icon,int color){
+        t.setCompoundDrawables(symbol(icon,color,19),null,null,null);t.setCompoundDrawablePadding(dp(9));
+    }
+    // Simple line icons for controls only. Product artwork comes from the founder's manifest.
+    Drawable symbol(String key,int color,int size){
+        Drawable drawable=new Drawable(){
+            final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+            void line(Canvas c,float... points){
+                for(int i=2;i<points.length;i+=2)c.drawLine(points[i-2],points[i-1],points[i],points[i+1],p);
+            }
+            public void draw(Canvas c){
+                Rect r=getBounds();c.save();c.translate(r.left,r.top);c.scale(r.width()/24f,r.height()/24f);
+                p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+                p.setStrokeWidth(1.85f);p.setColor(color);
+                switch(key){
+                    case "basket":
+                        line(c,2,9,22,9,19,20,5,20,2,9);line(c,6,9,10,3);line(c,18,9,14,3);
+                        line(c,10,13,10,16);line(c,14,13,14,16);break;
+                    case "groups":
+                        c.drawCircle(9,8,3.5f,p);c.drawArc(2,14,16,26,180,180,false,p);
+                        c.drawArc(13,5,20,12,-75,150,false,p);c.drawArc(12,14,22,26,-75,75,false,p);break;
+                    case "history":c.drawArc(3,3,21,21,-148,297,false,p);line(c,3,3,3,8,8,8);line(c,12,7,12,12,15,14);break;
+                    case "profile":c.drawCircle(12,7.5f,4,p);c.drawArc(4,14,20,27,180,180,false,p);break;
+                    case "search":c.drawCircle(10,10,6.8f,p);line(c,15,15,21,21);break;
+                    case "more":p.setStyle(Paint.Style.FILL);for(int i=5;i<=19;i+=7)c.drawCircle(i,12,1.7f,p);break;
+                    case "share":c.drawCircle(5,12,2.5f,p);c.drawCircle(18,5,2.5f,p);c.drawCircle(18,19,2.5f,p);line(c,7,11,16,6);line(c,7,13,16,18);break;
+                    case "note":c.drawRoundRect(4,3,20,21,3,3,p);line(c,8,8,16,8);line(c,8,12,16,12);line(c,8,16,12,16);break;
+                    case "photo":c.drawRoundRect(2,4,22,20,3,3,p);c.drawCircle(8,9,1.5f,p);line(c,3,18,9,13,12,16,17,11,22,16);break;
+                    case "close":line(c,6,6,18,18);line(c,18,6,6,18);break;
+                    case "edit":line(c,4,16,16,4,20,8,8,20,4,20,4,16);line(c,13,7,17,11);break;
+                    case "trash":line(c,3,6,21,6);line(c,9,6,9,3,15,3,15,6);line(c,6,6,7,21,17,21,18,6);line(c,10,10,10,17);line(c,14,10,14,17);break;
+                    case "eye":case "hidden":
+                        c.drawArc(0,5,24,24,201,138,false,p);c.drawArc(0,0,24,19,21,138,false,p);c.drawCircle(12,12,3,p);
+                        if(key.equals("hidden"))line(c,3,3,21,21);break;
+                    case "language":c.drawCircle(12,12,9,p);c.drawOval(8,3,16,21,p);line(c,3,12,21,12);break;
+                    case "moon":c.drawArc(3,3,21,21,10,250,false,p);c.drawArc(10,0,24,14,105,141,false,p);break;
+                    case "lock":c.drawRoundRect(5,10,19,21,2,2,p);c.drawArc(8,3,16,15,180,180,false,p);line(c,12,14,12,17);break;
+                    case "bell":line(c,3,18,21,18,19,15,19,10);c.drawArc(5,3,19,17,180,180,false,p);line(c,5,10,5,15,3,18);line(c,10,21,14,21);break;
+                    case "check":line(c,4,12,10,18,20,6);break;
+                    case "next":line(c,9,6,15,12,9,18);break;
+                    case "back":line(c,10,5,3,12,10,19);line(c,3,12,21,12);break;
+                    case "plus":line(c,5,12,19,12);line(c,12,5,12,19);break;
+                    case "undo":line(c,9,5,3,11,9,17);line(c,3,11,15,11);c.drawArc(9,11,21,23,-90,110,false,p);break;
+                    case "google":
+                        p.setStrokeCap(Paint.Cap.BUTT);p.setStrokeWidth(4);
+                        int[] colors={0xff4285f4,0xff34a853,0xfffbbc05,0xffea4335};
+                        int[] from={-2,47,154,206,315};
+                        for(int j=0;j<4;j++){p.setColor(colors[j]);c.drawArc(3,3,21,21,from[j],from[j+1]-from[j],false,p);}
+                        p.setColor(colors[0]);line(c,12,12,23,12);break;
+                }
+                c.restore();
+            }
+            public int getIntrinsicWidth(){return dp(size);}
+            public int getIntrinsicHeight(){return dp(size);}
+            public void setAlpha(int alpha){p.setAlpha(alpha);}
+            public void setColorFilter(ColorFilter f){p.setColorFilter(f);}
+            public int getOpacity(){return PixelFormat.TRANSLUCENT;}
+        };
+        drawable.setBounds(0,0,dp(size),dp(size));return drawable;
+    }
+}
