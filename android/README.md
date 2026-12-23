@@ -1,4 +1,4 @@
-# Mom’s List • Android family preview 0.3.1
+# Mom’s List • Android family preview 0.4.0
 
 A product of Vyomantra Technologies. Open this directory in Android Studio or use JDK 17, Gradle 8.11.1 and SDK 35 with `gradle :app:assembleDebug`. Java, Android 6+. [App source](app/src/main/java/com/vyomantra/momslist/) · [Founder artwork](app/src/main/assets/product-icons/) · [Supabase migration](../supabase/migrations/).
 
@@ -8,10 +8,10 @@ Use only the publishable key from project `riwlqecorqkqlvzfenhq`. Set MOMS_SUPAB
 
 ## Using the preview
 
-1. Create an email account, verify on the same phone, or use the browser Google flow. First login needs connectivity. A signed-in phone retains its account-specific basket offline. Sign out before passing the phone to someone else. Profile lets you choose a local shopping name, personal account picture, language, theme and optional background alerts.
-2. Use the catalogue, quick picks or keyboard. Enter a quantity or accept one. Add comments with a compressed photo via Note + photo. Shared notes include the shopping name, so use a nickname. The profile picture is private to your account.
+1. Select Create account to enter your name, optional shopping name, email and password twice. Open the confirmation email on the same phone or use Continue with Google. Forgot password sends a recovery link. First login needs connectivity. A signed-in phone retains its account-specific basket offline. Sign out before passing the phone to someone else. Use Profile → Edit profile to update account names online. Shared lists use the shopping name or your first name. To change your picture, tap the avatar or photo button. Language, dark mode and group alerts are also in Profile.
+2. Start typing in the basket. Tap a match or enter a custom item, check the unit, then tap Add. Quantity defaults to one. Use Notes & photos to post text, a compressed photo or both. Tap a thumbnail to expand it. New notes include the shopping name and posting time. The profile picture is private to your account.
 3. Groups → New group starts a shared basket. Members may invite unless the creator disables it. Share invitation grants access to the live list. Basket → Share creates an independent copy or plain text. Select WhatsApp in the Android share sheet. One-use links are bearer credentials valid for 48 hours. Share privately. If Android opens a browser, copy the original link into Groups → Open link or share the text to the app.
-4. Finish trip archives a local copy and clears the selected basket for everyone. History can restore a copy or permanently remove a local entry. History is per account per device. Uninstalling clears local data. Debug signing keys can differ between builds.
+4. Open the three-dot menu to switch lists, undo or clear items. Finish trip archives a local copy and clears the selected basket for everyone. History can restore a copy or permanently remove a local entry. History is per account per device. Uninstalling clears local data. Debug signing keys can differ between builds.
 
 ## Account setup
 
@@ -24,5 +24,5 @@ Use only the publishable key from project `riwlqecorqkqlvzfenhq`. Set MOMS_SUPAB
 - This is a debug preview. Use test data. Local app storage includes account tokens, shopping data and photos. Backups are disabled. History is local, active groups and issued copies are on Supabase. Expired shares cannot be redeemed and are pruned when another link is issued.
 - Foreground sync checks the active group every nine seconds. Reopen a group after reconnecting to upload pending edits. If someone else saved first, the newer group version wins and the unsynced local version goes to History for manual recovery. Lists are limited to 600 rows and about 2.2 MB including compressed images.
 - Notifications use Android scheduled jobs, not instant push. Timing varies with battery settings. Re-enable after a restart. The first check establishes a baseline. A WhatsApp message itself alerts the recipient of a direct link.
-- Six interface languages cover navigation, core shopping controls and quick picks. The full catalogue, advanced settings and some messages are English. Product variants need editorial review. The same basket is the placeholder for all missing art.
-- CI tests the sign-in screen, then seeds isolated offline data on a disposable emulator. It does not sign into a real account. Test two phones before release, including invite restrictions, reconnects, photos, direct links, offline conflict recovery and account switching. Configure a verified links domain and stable private signing key before distribution.
+- Six interface languages cover navigation, core shopping controls and common search terms. The full catalogue, advanced settings and some messages are English. Product variants need editorial review. The same basket is the placeholder for all missing art.
+- CI checks the sign-in, registration and password reset screens, then uses synthetic offline data on a disposable emulator for profile, search, notes, photos and list persistence. It does not sign into a real account. Test two phones before release, including invite restrictions, reconnects, photos, direct links, offline conflict recovery and account switching. Configure a verified links domain and stable private signing key before distribution.
