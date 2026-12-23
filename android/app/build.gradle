@@ -2,12 +2,19 @@ plugins { id 'com.android.application' version '8.9.2' }
 android {
     namespace 'com.vyomantra.momslist'
     compileSdk 35
+    buildFeatures { buildConfig true }
+    def publicKey = providers.gradleProperty('MOMS_SUPABASE_KEY')
+        .orElse(providers.environmentVariable('MOMS_SUPABASE_KEY')).getOrElse('').trim()
+    if (publicKey && !(publicKey ==~ /sb_publishable_[a-zA-Z0-9_-]+/)) {
+        throw new GradleException("Only a Supabase publishable key is accepted")
+    }
     defaultConfig {
+        buildConfigField "String", "SUPABASE_KEY", '"' + publicKey + '"'
         applicationId 'com.vyomantra.momslist'
         minSdk 23
         targetSdk 35
-        versionCode 3
-        versionName '0.3.0'
+        versionCode 4
+        versionName '0.3.1'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
