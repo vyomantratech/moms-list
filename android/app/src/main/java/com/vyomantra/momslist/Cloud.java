@@ -1,0 +1,79 @@
+package com.vyomantra.momslist;
+
+import android.content.*;
+import android.net.Uri;
+import android.util.Base64;
+import org.json.*;
+import java.io.*;
+import java.net.*;
+import java.security.*;
+import java.util.*;
+import java.util.concurrent.*;
+
+final class Cloud {
+    static final String BASE="https://npdmomhxedfykwswwrhi.supabase.co";
+    static final String KEY="sb_publishable_nlwIr-1vZquBEGFxOjuVxQ_0nmZUNkG";
+    static final String CALLBACK="com.vyomantra.momslist://login/callback";
+    static final ExecutorService IO=Executors.newSingleThreadExecutor();
+    final SharedPreferences prefs;
+    Cloud(Context context){prefs=context.getSharedPreferences("account",0);}
+    String uid(){return prefs.getString("uid","");}
+    static JSONObject obj(Object... pairs){
+        JSONObject j=new JSONObject();
+        try{for(int i=0;i<pairs.length;i+=2)j.put((String)pairs[i],pairs[i+1]);}
+        catch(JSONException ex){throw new IllegalArgumentException(ex);}
+        return j;
+    }
+    static String b64(byte[] b){return Base64.encodeToString(b,Base64.URL_SAFE|Base64.NO_WRAP|Base64.NO_PADDING);}
+    String challenge(String flow) throws Exception{
+        byte[] bytes=new byte[48];new SecureRandom().nextBytes(bytes);
+        String verifier=b64(bytes);
+        String challenge=b64(MessageDigest.getInstance("SHA-256").digest(verifier.getBytes("UTF-8")));
+        prefs.edit().putString("verifier",verifier).putString("flow",flow).apply();
+        return challenge;
+    }
+    String google() throws Exception{
+        String challenge=challenge("google");
+        return BASE+"/auth/v1/authorize?provider=google&redirect_to="+Uri.encode(CALLBACK)+"&code_challenge_method=s256&code_challenge="+challenge;
+    }
+    JSONObject request(String path,JSONObject body,String token)throws Exception{
+        HttpURLConnection h=(HttpURLConnection)new URL(BASE+path).openConnection();
+        h.setConnectTimeout(10000);h.setReadTimeout(14000);h.setInstanceFollowRedirects(false);
+        h.setRequestProperty("apikey",KEY);h.setRequestProperty("Content-Type","application/json");
+        if(token!=null)h.setRequestProperty("Authorization","Bearer "+token);
+        h.setRequestMethod(path.equals("/auth/v1/user")?"PUT":"POST");h.setDoOutput(true);
+        try{
+            try(OutputStream out=h.getOutputStream()){out.write(body.toString().getBytes("UTF-8"));}
+            int status=h.getResponseCode();InputStream in=status>=400?h.getErrorStream():h.getInputStream();
+            StringBuilder text=new StringBuilder();
+            if(in!=null)try(BufferedReader br=new BufferedReader(new InputStreamReader(in,"UTF-8"))){
+                String line;while((line=br.readLine())!=null)text.append(line);
+            }
+            JSONObject data=text.length()==0?new JSONObject():new JSONObject(text.toString());
+            if(status>=300)throw new IOException(data.optString("msg",data.optString("message",data.optString("error_description","Request failed ("+status+")"))));
+            return data;
+        }finally{h.disconnect();}
+    }
+    boolean login(String path,JSONObject params)throws Exception{
+        if(path.equals("signup")||path.equals("recover")){
+            params.put("code_challenge",challenge(path));
+            params.put("code_challenge_method","s256");
+            path+="?redirect_to="+Uri.encode(CALLBACK);
+        }
+        JSONObject data=request("/auth/v1/"+path,params,null);
+        if(!data.has("access_token"))return false;
+        JSONObject user=data.getJSONObject("user");
+        String id=user.getString("id");
+        if(path.contains("refresh_token")&&!uid().equals(id))throw new IOException("Account changed");
+        prefs.edit().putString("uid",id).putString("email",user.optString("email"))
+            .putString("access",data.getString("access_token")).putString("refresh",data.getString("refresh_token"))
+            .putLong("expires",System.currentTimeMillis()+1000L*data.optLong("expires_in",3600)).remove("verifier").apply();
+        return true;
+    }
+    JSONObject rpc(JSONObject p)throws Exception{
+        if(uid().isEmpty())throw new IOException("Please sign in again");
+        if(System.currentTimeMillis()+90000>=prefs.getLong("expires",0))
+            login("token?grant_type=refresh_token",obj("refresh_token",prefs.getString("refresh","")));
+        return request("/rest/v1/rpc/shopping",obj("p",p),prefs.getString("access",""));
+    }
+}
