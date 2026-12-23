@@ -34,7 +34,7 @@ public class MainActivity extends ShoppingUi {
     }
     @Override protected void onStart(){
         super.onStart();
-        started=true;alerts.restoreAlerts();timer.post(tick);if(showOnStart&&!sharing)showWelcome();
+        started=true;alerts.nextAlertCheck=0;alerts.restoreAlerts();timer.post(tick);if(showOnStart&&!sharing)showWelcome();
         showOnStart=false;
         sharing=false;
     }
@@ -211,7 +211,7 @@ public class MainActivity extends ShoppingUi {
         }
         name=null;qty=null;unit=null;matches=null;rows=null;
         authPrimary=null;authMessage=null;emailField=fullField=aliasField=null;
-        tab=n;page.removeAllViews();nav.removeAllViews();status=null;
+        alerts.tripButton=null;tab=n;page.removeAllViews();nav.removeAllViews();status=null;
         page.requestFocus();scroll.scrollTo(0,0);
         nav.setVisibility(me.isEmpty()?View.GONE:View.VISIBLE);
         if(me.isEmpty()){loginScreen();return;}
@@ -537,30 +537,44 @@ public class MainActivity extends ShoppingUi {
                 JSONObject p=Cloud.obj("action",dirty?"save":"read","room",id,"rev",rev);
                 if(dirty)p.put("items",new JSONArray(snapshot));
                 JSONObject r=cloud.rpc(p);
-                runOnUiThread(()->{
-                    loading=false;
-                    if(isDestroyed()||!me.equals(user))return;
-                    if(dirty&&!r.optBoolean("conflict")){
-                        account.edit().putLong("rev."+id,r.optLong("rev"))
-                            .putBoolean("dirty."+id,!snapshot.equals(account.getString(k,"[]"))).apply();
-                    }
-                    if(!room.equals(id)||tab!=0)return;
-                    if(r.optBoolean("conflict")){
-                        archive("Unsynced copy · "+title,encode());
-                        tip("Another member edited this list. Your version is in History. Restore the items you want.");
-                    }
-                    if(r.has("items")&&(!dirty||r.optBoolean("conflict"))){
-                        if(!dirty&&account.getBoolean("dirty."+id,false))return;
-                        if(!dirty&&rev>=0&&!r.optBoolean("mine"))tip("Shopping list updated");
-                        undo=null;decode(r.optString("items","[]"));
-                        account.edit().putLong("rev."+id,r.optLong("rev")).putBoolean("dirty."+id,false).putString(k,encode()).apply();
-                        render();
-                    }
-                    if(started)Alerts.seen(this,account,id,r.optLong("rev",-1));
-                    if(status!=null)status.setText(account.getBoolean("dirty."+id,false)?"Saving changes…":"Synced · "+title);
-                });
+                runOnUiThread(()->applySync(user,id,rev,dirty,snapshot,r));
             }catch(Exception ex){runOnUiThread(()->{loading=false;if(status!=null&&room.equals(id))status.setText("Not synced · tap to retry");});}
         });
+    }
+    void applySync(String user,String id,long rev,boolean dirty,String snapshot,JSONObject r){
+        loading=false;
+        if(isDestroyed()||!me.equals(user)||!cloud.uid().equals(user))return;
+        String k="items."+id;
+        long updated=r.optLong("rev",-1);
+        if(updated<0||updated<account.getLong("rev."+id,-1))return;
+        boolean conflict=r.optBoolean("conflict"),saved=dirty&&!conflict;
+        boolean active=room.equals(id)&&tab==0;
+        String groupTitle=account.getString("title."+id,groups());
+        // Notify before replacing the local snapshot. Later polls of this revision are silent.
+        if(r.has("items")||saved){
+            String detail=active&&!dirty&&rev>=0&&updated==rev+1&&snapshot.equals(account.getString(k,"[]"))
+                ?Alerts.addition(this,r.optJSONArray("items"),items.size()):null;
+            Alerts.observe(this,user,account,id,groupTitle,updated,saved||r.optBoolean("mine"),rev,detail);
+        }
+        if(saved){
+            account.edit().putLong("rev."+id,updated)
+                .putBoolean("dirty."+id,!snapshot.equals(account.getString(k,"[]"))).apply();
+        }
+        if(!active)return;
+        if(conflict){
+            archive("Unsynced copy · "+title,encode());
+            tip("Another member edited this list. Your version is in History. Restore the items you want.");
+        }
+        if(r.has("items")&&(!dirty||conflict)){
+            if(!dirty&&account.getBoolean("dirty."+id,false)){sync();return;}
+            if(!dirty&&rev>=0&&!r.optBoolean("mine")&&!account.getBoolean("alerts",false))tip("Shopping list updated");
+            undo=null;decode(r.optString("items","[]"));
+            account.edit().putLong("rev."+id,updated).putBoolean("dirty."+id,false).putString(k,encode()).apply();
+            render();
+        }
+        boolean pending=account.getBoolean("dirty."+id,false);
+        if(status!=null)status.setText(pending?"Saving changes…":"Synced · "+title);
+        if(saved&&pending)sync();
     }
     void archive(String label,String data){
         String key="trip."+System.currentTimeMillis();

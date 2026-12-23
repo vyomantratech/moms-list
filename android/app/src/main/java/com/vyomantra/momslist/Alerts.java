@@ -60,6 +60,7 @@ public class Alerts extends JobService {
         }
     }
     static void stop(Context c){
+        LiveTrip.stop(c);
         try{
             JobScheduler js=(JobScheduler)c.getSystemService(JOB_SCHEDULER_SERVICE);
             if(js!=null)js.cancel(JOB);
@@ -77,6 +78,9 @@ public class Alerts extends JobService {
         return list[lang>=0&&lang<list.length?lang:0];
     }
     static boolean post(Context c,String user,String room,String title){
+        return post(c,user,room,title,null);
+    }
+    static boolean post(Context c,String user,String room,String title,String detail){
         if(user.isEmpty()||!user.equals(new Cloud(c).uid())||!permitted(c))return false;
         boolean test=room.isEmpty();
         try{
@@ -91,6 +95,7 @@ public class Alerts extends JobService {
             String body=test?
                 text(c,"Group notifications are working.|குழு அறிவிப்புகள் செயல்படுகின்றன.|समूह सूचनाएँ चालू हैं।|ಗುಂಪಿನ ಸೂಚನೆಗಳು ಸಕ್ರಿಯವಾಗಿವೆ.|గ్రూప్ నోటిఫికేషన్లు పని చేస్తున్నాయి.|ഗ്രൂപ്പ് അറിയിപ്പുകൾ പ്രവർത്തിക്കുന്നു."):
                 text(c,"Someone updated the shopping list. Tap to open.|பட்டியல் மாறியுள்ளது. திறக்க தட்டவும்.|सूची बदली है। खोलने के लिए टैप करें।|ಪಟ್ಟಿ ಬದಲಾಗಿದೆ. ತೆರೆಯಲು ಟ್ಯಾಪ್ ಮಾಡಿ.|జాబితా మారింది. తెరవడానికి నొక్కండి.|ലിസ്റ്റ് മാറി. തുറക്കാൻ ടാപ്പ് ചെയ്യുക.");
+            if(!test&&detail!=null)body=detail;
             Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(c,CHANNEL):new Notification.Builder(c);
             b.setContentTitle(test?"Mom’s List":title).setContentText(body)
                 .setStyle(new Notification.BigTextStyle().bigText(body))
@@ -106,12 +111,25 @@ public class Alerts extends JobService {
     static void dismiss(Context c,String room){
         if(!room.isEmpty())try{manager(c).cancel(room,UPDATE);}catch(RuntimeException ignored){}
     }
-    // All revision comparisons and account changes run on the main thread.
-    static void seen(Context c,SharedPreferences s,String room,long revision){
-        if(room.isEmpty()||revision<0||!s.getBoolean("alerts",false))return;
+    // All three sources (basket, group index, scheduled checks) use the same high-water mark.
+    // Loading a basket is not the same as the user opening a notification.
+    static void observe(Context c,String user,SharedPreferences s,String room,String title,long rev,
+                        boolean mine,long previous,String detail){
+        if(user.isEmpty()||room.isEmpty()||rev<0||!user.equals(new Cloud(c).uid())
+                ||!s.getBoolean("alerts",false)||!permitted(c))return;
         String key="alert."+room;
-        if(s.getLong(key,-1)<revision)s.edit().putLong(key,revision).apply();
-        dismiss(c,room);
+        long before=s.getLong(key,previous);
+        if(before>=rev)return;
+        if(before>=0&&!mine&&!post(c,user,room,title,detail))return;
+        s.edit().putLong(key,rev).apply();
+    }
+    static String addition(Context c,JSONArray rows,int previousCount){
+        if(rows==null||previousCount<0||rows.length()!=previousCount+1)return null;
+        JSONArray last=rows.optJSONArray(previousCount);
+        if(last==null||"note".equals(last.optString(2))||last.optBoolean(3))return null;
+        String product=last.optString(0,"").replaceAll("[\\p{Cntrl}]+"," ").trim();
+        if(product.isEmpty()||product.length()>80)return null;
+        return text(c,"Added to the list|பட்டியலில் சேர்க்கப்பட்டது|सूची में जोड़ा गया|ಪಟ್ಟಿಗೆ ಸೇರಿಸಲಾಗಿದೆ|జాబితాకు జోడించారు|ലിസ്റ്റിൽ ചേർത്തു")+" · "+product;
     }
     static JSONObject find(SharedPreferences s,String room){
         if(room==null||room.isEmpty())return null;
@@ -130,7 +148,6 @@ public class Alerts extends JobService {
         String json=groups.toString();
         if(!json.equals(s.getString("groups","")))s.edit().putString("groups",json).apply();
         if(!s.getBoolean("alerts",false)||!permitted(c))return;
-        SharedPreferences.Editor edit=s.edit();
         HashSet<String> current=new HashSet<>();
         for(int i=0;i<groups.length();i++){
             JSONObject g=groups.optJSONObject(i);
@@ -140,18 +157,18 @@ public class Alerts extends JobService {
             if(room.isEmpty()||revision<0)continue;
             String key="alert."+room;
             current.add(key);
-            long before=s.getLong(key,-1);
-            if(revision<=before)continue;
-            // The first observation is silent. Ignore own edits and already-opened revisions.
-            if(before>=0&&!g.optBoolean("mine")&&revision>s.getLong("rev."+room,-1)){
-                if(!post(c,user,room,g.optString("title","Mom’s List")))continue;
-            }else dismiss(c,room);
-            edit.putLong(key,revision);
+            observe(c,user,s,room,g.optString("title","Mom’s List"),revision,g.optBoolean("mine"),
+                s.getLong("rev."+room,-1),null);
         }
+        SharedPreferences.Editor edit=s.edit();
         for(String key:s.getAll().keySet())if(key.startsWith("alert.")&&!current.contains(key)){
             dismiss(c,key.substring(6));edit.remove(key);
         }
         edit.apply();
+    }
+    static boolean online(Context c){
+        android.net.ConnectivityManager cm=(android.net.ConnectivityManager)c.getSystemService(CONNECTIVITY_SERVICE);
+        return cm!=null&&cm.getActiveNetwork()!=null;
     }
     static JSONArray fetch(Cloud cloud)throws Exception{
         return cloud.rpc(Cloud.obj("action","groups")).getJSONArray("groups");

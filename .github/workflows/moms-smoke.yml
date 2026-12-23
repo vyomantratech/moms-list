@@ -254,6 +254,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate two-member updates through shopping RPC in isolated PostgreSQL
+        run: |
+          pg_virtualenv psql -XqAt -v ON_ERROR_STOP=1 -o "$RUNNER_TEMP/household.json" -f supabase/tests/notification_fixture.sql
+          python3 -m json.tool "$RUNNER_TEMP/household.json" > /dev/null
       - uses: actions/download-artifact@v4
         with:
           name: ${{ vars.MOMS_SUPABASE_KEY && 'MomsList-debug' || 'MomsList-offline-test-only' }}
@@ -286,6 +293,7 @@ jobs:
           adb install app-debug.apk
           stat -c "%s bytes" app-debug.apk
           adb install -t app-debug-androidTest.apk
+          adb shell "run-as com.vyomantra.momslist sh -c 'mkdir -p files && cat > files/household.json'" < "$RUNNER_TEMP/household.json"
       - name: Exercise notification opt-in, scheduling, update filtering and tap destinations
         run: |
           set -euo pipefail

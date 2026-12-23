@@ -57,7 +57,7 @@ public final class AlertChecks extends Instrumentation {
     StatusBarNotification[] active(){
         ArrayList<StatusBarNotification> notices=new ArrayList<>();
         for(StatusBarNotification n:Alerts.manager(target).getActiveNotifications()){
-            if((n.getNotification().flags&Notification.FLAG_GROUP_SUMMARY)==0)notices.add(n);
+            if(n.getId()!=LiveTrip.ID&&(n.getNotification().flags&Notification.FLAG_GROUP_SUMMARY)==0)notices.add(n);
         }
         return notices.toArray(new StatusBarNotification[0]);
     }
@@ -74,6 +74,52 @@ public final class AlertChecks extends Instrumentation {
         report.append(" observed revisions ").append(app.account.getLong("alert."+HOME,-1))
             .append('/').append(app.account.getLong("alert."+FLAT,-1)).append('\n');
         expect(active().length==n,n+" individual notifications, found "+active().length);
+    }
+    StatusBarNotification session(){
+        for(StatusBarNotification s:Alerts.manager(target).getActiveNotifications())if(s.getId()==LiveTrip.ID)return s;
+        return null;
+    }
+    void exerciseProductAdditions()throws Exception{
+        JSONObject data;
+        try(java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(target.openFileInput("household.json"),"UTF-8"))){
+            data=new JSONObject(reader.readLine());
+        }
+        String id=data.getString("room");
+        JSONObject initial=data.getJSONObject("initial"),milk=data.getJSONObject("milk"),unchanged=data.getJSONObject("unchanged");
+        JSONArray later=data.getJSONObject("later").getJSONArray("groups");
+        click("Group notifications");
+        runOnMainSync(()->{
+            app.account.edit().putString("current",id).putString("title."+id,"Test household").apply();
+            app.openAccount();app.screen(0);
+            app.applySync(USER,id,-1,false,"[]",initial);
+        });
+        waitCount(0);
+        runOnMainSync(()->app.applySync(USER,id,0,false,"[]",milk));
+        waitCount(1);
+        StatusBarNotification added=byTag(id);
+        expect(added.getNotification().extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Milk"),"Other member added Milk and Android displayed the product");
+        expect(app.account.getString("items."+id,"").contains("Milk"),"The same read updated the open basket");
+        runOnMainSync(()->{
+            app.applySync(USER,id,1,false,app.account.getString("items."+id,""),unchanged);
+            Alerts.check(app,USER,new JSONArray().put(Cloud.obj("room",id,"title","Test household","rev",1,"mine",false)));
+        });
+        SystemClock.sleep(500);waitCount(1);
+        expect(byTag(id).getPostTime()==added.getPostTime(),"Routine sync neither cancels nor duplicates the alert");
+        runOnMainSync(()->{Alerts.dismiss(app,id);app.screen(3);});
+        click("Start live shopping · 1 hr");
+        for(int i=0;i<50&&session()==null;i++)SystemClock.sleep(100);
+        expect(session()!=null,"Live shopping service started by user");
+        getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME);
+        for(int i=0;i<50&&app.started;i++)SystemClock.sleep(100);
+        expect(!app.started&&session()!=null,"Session remains active with Mom’s List in the background");
+        runOnMainSync(()->Alerts.check(target,USER,later));
+        waitCount(1);
+        expect("Test household".equals(byTag(id).getNotification().extras.getString(Notification.EXTRA_TITLE)),"Second product update reaches Android while backgrounded");
+        session().getNotification().actions[0].actionIntent.send();
+        for(int i=0;i<50&&session()!=null;i++)SystemClock.sleep(100);
+        expect(session()==null,"Stop action ends live checks");
+        runOnMainSync(()->{app.alerts.notifications(false);});
+        waitCount(0);
     }
     void runChecks()throws Exception{
         target=getTargetContext();
@@ -114,14 +160,15 @@ public final class AlertChecks extends Instrumentation {
         expect(FLAT.equals(app.account.getString("current","")),"Notification tap opens the intended basket");
         expect(!app.prefs.contains("company.pending"),"Alert is never mistaken for a join link");
         waitCount(1);
-        runOnMainSync(()->Alerts.seen(app,app.account,HOME,5));
-        snapshot(5,2,false);waitCount(0);
+        runOnMainSync(()->Alerts.dismiss(app,HOME));
+        snapshot(4,2,false);waitCount(0);
         runOnMainSync(()->app.screen(3));
         snapshot(6,2,false);waitCount(1);
         click("Group notifications");waitCount(0);
         expect(scheduler.getPendingJob(Alerts.JOB)==null&&!app.account.getBoolean("alerts",true),"Disabling cancels the job and alerts");
         snapshot(7,3,false);waitCount(0);
         expect(!Alerts.post(target,"different-account",HOME,"Other"),"Account mismatch suppressed");
+        exerciseProductAdditions();
         runOnMainSync(()->{cloud.prefs.edit().clear().commit();app.finish();});
     }
 }
