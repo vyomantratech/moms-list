@@ -1,6 +1,10 @@
-# Mom’s List • Android family preview 0.3.0
+# Mom’s List • Android family preview 0.3.1
 
 A product of Vyomantra Technologies. Open this directory in Android Studio or use JDK 17, Gradle 8.11.1 and SDK 35 with `gradle :app:assembleDebug`. Java, Android 6+. [App source](app/src/main/java/com/vyomantra/momslist/) · [Founder artwork](app/src/main/assets/product-icons/) · [Supabase migration](../supabase/migrations/).
+
+## Company configuration
+
+Use only the publishable key from project `riwlqecorqkqlvzfenhq`. Set MOMS_SUPABASE_KEY in your user Gradle properties or local environment and as a GitHub Actions repository variable. Never use an admin or service key. Without this variable, CI only tests the offline UI. Apply the migration once on an empty target and verify authentication providers before distributing a build. Personal accounts and cached sessions are separate.
 
 ## Using the preview
 
@@ -12,7 +16,7 @@ A product of Vyomantra Technologies. Open this directory in Android Studio or us
 ## Account setup
 
 - Supabase Auth → URL Configuration → Redirect URLs must include `com.vyomantra.momslist://login/callback`. Email confirmation, password recovery and Google use PKCE. Open the latest email on the requesting phone.
-- Google OAuth **Web application** callback: `https://npdmomhxedfykwswwrhi.supabase.co/auth/v1/callback`. Set the client ID and secret in the Supabase Google provider only. Add testers to the Google consent screen while testing. Use a custom SMTP sender for non-team addresses. No private keys belong in the Android app.
+- Google OAuth **Web application** callback: `https://riwlqecorqkqlvzfenhq.supabase.co/auth/v1/callback`. Set the client ID and secret in the Supabase Google provider only. Add testers to the Google consent screen while testing. Use a custom SMTP sender for non-team addresses. No private keys belong in the Android app.
 - To move to another project, run the migration once and change the project URL and publishable key in Cloud.java and the provider check in CI. The key is for public clients. Table access is denied by default. An authenticated RPC checks membership and permissions before changing data. Run the SQL test only on a development database. It rolls back its fixtures.
 
 ## Limits and checks
