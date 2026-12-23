@@ -171,7 +171,7 @@ public class MainActivity extends ShoppingUi {
         if(state!=null&&tab==0&&!me.isEmpty()&&state.getBoolean("composer")&&me.equals(state.getString("owner"))&&room.equals(state.getString("room"))){
             draft=state.getString("note","");draftPhoto=state.getString("attachment","");commentDialog();
         }
-        if(state==null)incoming(getIntent());
+        if(state==null)incoming(getIntent());else pending();
     }
     @Override protected void onSaveInstanceState(Bundle b){
         super.onSaveInstanceState(b);b.putString("permissionOwner",alerts.permissionOwner);b.putInt("tab",tab);b.putString("owner",me);b.putString("room",room);
@@ -432,52 +432,85 @@ public class MainActivity extends ShoppingUi {
     void incoming(Intent i){
         if(alerts.openAlert(i))return;
         android.net.Uri u=i.getData();
-        if(u!=null&&"com.vyomantra.momslist".equals(u.getScheme())&&"login".equals(u.getHost())&&me.isEmpty()){
+        if(u!=null&&"com.vyomantra.momslist".equals(u.getScheme())&&"login".equals(u.getHost())&&"/callback".equals(u.getPath())&&me.isEmpty()){
             String code=u.getQueryParameter("code"),verifier=cloud.prefs.getString("verifier",null);
             if(code!=null&&verifier!=null)
                 request(()->Cloud.obj("ok",cloud.login("token?grant_type=pkce",Cloud.obj("auth_code",code,"code_verifier",verifier))),this::signed);
             else tip("Sign-in did not complete.");
             return;
         }
-        String text=u==null?i.getStringExtra(Intent.EXTRA_TEXT):u.toString();
-        if(text!=null){
-            String code=extract(text);
-            if(code!=null)prefs.edit().putString("company.pending",code).apply();
+        String code=InviteLinks.incoming(i);
+        if(code!=null){
+            showOnStart=false;dismissWelcome();
+            if(inviteDialog!=null&&inviteDialog.isShowing())inviteDialog.dismiss();
+            prefs.edit().putString("company.pending",code).apply();
+            if(me.isEmpty())tip(t("Sign in to open your invitation.","அழைப்பைத் திறக்க உள்நுழையவும்."));
+        }else if(Intent.ACTION_SEND.equals(i.getAction())||
+                (u!=null&&("join".equals(u.getHost())||"momslist.vyomantratech.com".equals(u.getHost())))){
+            tip(t("This invitation is incomplete. Ask for the original link.","முழு அழைப்பு இணைப்பைக் கேட்கவும்."));return;
         }
         pending();
     }
+    AlertDialog inviteDialog;
     void pending(){
-        String code=prefs.getString("company.pending","");
-        if(me.isEmpty()||code.isEmpty())return;
-        prefs.edit().remove("company.pending").apply();
-        confirm("Open invitation?","Accept a shared list or join a group from someone you trust.",()->redeem(code));
+        String code=InviteLinks.valid(prefs.getString("company.pending",""));
+        if(me.isEmpty()||code==null||(inviteDialog!=null&&inviteDialog.isShowing()))return;
+        showOnStart=false;dismissWelcome();
+        String user=me;
+        Runnable clear=()->{
+            if(code.equals(prefs.getString("company.pending","")))prefs.edit().remove("company.pending").apply();
+        };
+        AlertDialog d=new AlertDialog.Builder(this)
+            .setTitle(tr("Open invitation?|அழைப்பைத் திறக்கவா?|निमंत्रण खोलें?|ಆಹ್ವಾನ ತೆರೆಯುವುದೇ?|ఆహ్వానం తెరవాలా?|ക്ഷണം തുറക്കണോ?"))
+            .setMessage(tr("This can join a group or add a shared list to your basket. Continue only if you trust the sender.|இது உங்களைக் குழுவில் சேர்க்கலாம் அல்லது பட்டியலை உங்கள் கூடையில் சேர்க்கலாம். அனுப்பியவரை நம்பினால் தொடரவும்.|इससे आप समूह में जुड़ सकते हैं या आपकी टोकरी में सूची जुड़ सकती है। भरोसेमंद व्यक्ति का लिंक ही खोलें।|ಗುಂಪಿಗೆ ಸೇರಬಹುದು ಅಥವಾ ನಿಮ್ಮ ಬುಟ್ಟಿಗೆ ಪಟ್ಟಿ ಸೇರಬಹುದು. ಕಳುಹಿಸಿದವರನ್ನು ನಂಬಿದರೆ ಮುಂದುವರಿಯಿರಿ.|మీరు గ్రూపులో చేరవచ్చు లేదా మీ బుట్టలో జాబితా చేరవచ్చు. పంపిన వారిని నమ్మితేనే కొనసాగండి.|ഗ്രൂപ്പിൽ ചേരുകയോ നിങ്ങളുടെ കൊട്ടയിൽ ലിസ്റ്റ് ചേർക്കുകയോ ചെയ്യും. അയച്ചയാളെ വിശ്വാസമുണ്ടെങ്കിൽ മാത്രം തുടരുക."))
+            .setNegativeButton(android.R.string.cancel,(dlg,w)->clear.run())
+            .setOnCancelListener(dlg->clear.run())
+            .setPositiveButton(tr("Accept|ஏற்கவும்|स्वीकारें|ಸ್ವೀಕರಿಸಿ|అంగీకరించు|സ്വീകരിക്കുക"),null).create();
+        inviteDialog=d;
+        d.show();
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            if(!me.equals(user)||!code.equals(prefs.getString("company.pending",""))){d.dismiss();return;}
+            if(busy){tip(t("Please wait a moment and tap Accept again.","சிறிது நேரம் கழித்து மீண்டும் ஏற்கவும்."));return;}
+            clear.run();d.dismiss();redeem(code);
+        });
     }
     void confirm(String title,String message,Runnable apply){
         new AlertDialog.Builder(this).setTitle(title).setMessage(message).setNegativeButton(android.R.string.cancel,null)
             .setPositiveButton(android.R.string.ok,(d,w)->apply.run()).show();
-    }
-    static final String LINK="https://github.com/vyomantratech/moms-list/blob/main/SHARE.md#";
-    String extract(String text){
-        java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}").matcher(text);
-        return m.find()?m.group():null;
     }
     void send(String body){
         sharing=true;
         startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,body),"Share"));
     }
     void sendLink(JSONObject p){
-        call(p,r->send("Mom’s List · Open once within 48 hours. If your browser opens, paste this link in Groups → Open link.\n"+LINK+r.getString("code")));
+        call(p,r->send(t("Mom’s List · Tap to open. This link works once within 48 hours.","Mom’s List · திறக்கவும். இந்த இணைப்பை 48 மணி நேரத்திற்குள் ஒருமுறை பயன்படுத்தலாம்.")+"\n"+InviteLinks.url(r.getString("code"))));
     }
     void redeem(String code){
-        if(code==null){tip("Paste the original invitation link");return;}
-        call(Cloud.obj("action","redeem","code",code),r->{
-            if(r.has("items")){
-                selectRoom("","");
-                undo=encode();
-                ArrayList<Item> old=new ArrayList<>(items);
-                decode(r.getString("items"));items.addAll(0,old);save();tip("Added to your personal list");
-            }else{screen(1);tip("Joined group");}
-        });
+        if(InviteLinks.valid(code)==null){tip(t("Use the original invitation link.","அசல் அழைப்பு இணைப்பைப் பயன்படுத்தவும்."));return;}
+        String owner=me;
+        request(()->{
+            JSONObject result=cloud.rpc(Cloud.obj("action","redeem","code",code));
+            // Membership has already been granted. An unavailable title must not lose a one-use invite.
+            if(result.has("room")&&owner.equals(cloud.uid())){
+                try{result.put("groups",Alerts.fetch(cloud));}catch(Exception ignored){}
+            }
+            return result;
+        },this::applyRedemption);
+    }
+    void applyRedemption(JSONObject r)throws Exception{
+        if(r.has("items")){
+            selectRoom("","");
+            undo=encode();
+            ArrayList<Item> old=new ArrayList<>(items);
+            decode(r.getString("items"));items.addAll(0,old);save();tip("Added to your personal list");
+            return;
+        }
+        String id=r.getString("room");
+        JSONArray updated=r.optJSONArray("groups");
+        if(updated!=null)Alerts.check(this,me,updated);
+        JSONObject group=Alerts.find(account,id);
+        selectRoom(id,group==null?groups():group.optString("title",groups()));
+        tip(tr("Joined group|குழுவில் சேர்ந்துவிட்டீர்கள்|समूह में शामिल हुए|ಗುಂಪಿಗೆ ಸೇರಿದ್ದೀರಿ|గ్రూపులో చేరారు|ഗ്രൂപ്പിൽ ചേർന്നു"));
     }
     interface Answer{void accept(String s);}
     void prompt(String title,Answer done){
@@ -495,7 +528,7 @@ public class MainActivity extends ShoppingUi {
         LinearLayout actions=put(page,line(false),10,false);
         put(actions,button(tr("New group|புதிய குழு|नया समूह|ಹೊಸ ಗುಂಪು|కొత్త సమూహం|പുതിയ ഗ്രൂപ്പ്"),SOFT,v->prompt("Group name",s->
             call(Cloud.obj("action","create","title",s),r->selectRoom(r.getString("room"),s)))),0,true);
-        put(actions,button(tr("Open link|இணைப்பைத் திற|लिंक खोलें|ಲಿಂಕ್ ತೆರೆಯಿರಿ|లింక్ తెరువు|ലിങ്ക് തുറക്കുക"),GOLD,v->prompt("Paste a link",s->redeem(extract(s)))),6,true);
+        put(actions,button(tr("Open link|இணைப்பைத் திற|लिंक खोलें|ಲಿಂಕ್ ತೆರೆಯಿರಿ|లింక్ తెరువు|ലിങ്ക് തുറക്കുക"),GOLD,v->prompt("Paste a link",s->redeem(InviteLinks.shared(s,true)))),6,true);
         TextView msg=sub("Updating groups…");
         LinearLayout list=put(page,line(true),6,false);
         try{groupRows(list,new JSONArray(account.getString("groups","[]")));}catch(Exception ignored){}

@@ -89,8 +89,9 @@ public final class AlertChecks extends Instrumentation {
         JSONArray later=data.getJSONObject("later").getJSONArray("groups");
         click("Group notifications");
         runOnMainSync(()->{
-            app.account.edit().putString("current",id).putString("title."+id,"Test household").apply();
-            app.openAccount();app.screen(0);
+            try{app.applyRedemption(data.getJSONObject("joined"));}
+            catch(Exception e){throw new AssertionError(e);}
+            expect(app.tab==0&&id.equals(app.room)&&"Test household".equals(app.title),"Redeemed invite opens the right shared basket");
             app.applySync(USER,id,-1,false,"[]",initial);
         });
         waitCount(0);
@@ -121,6 +122,40 @@ public final class AlertChecks extends Instrumentation {
         runOnMainSync(()->{app.alerts.notifications(false);});
         waitCount(0);
     }
+    boolean handles(String address){
+        Intent intent=new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(address))
+            .addCategory(Intent.CATEGORY_BROWSABLE).setPackage(target.getPackageName());
+        return target.getPackageManager().resolveActivity(intent,android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)!=null;
+    }
+    void invitationChecks(Cloud cloud){
+        String url=InviteLinks.url(HOME);
+        expect(url.equals("https://momslist.vyomantratech.com/join/#"+HOME),"Branded HTTPS invitation");
+        expect(handles(url)&&handles(InviteLinks.HANDOFF+HOME),"Android resolves the App Link and browser button in the app");
+        expect(!handles("https://momslist.vyomantratech.com/privacy")&&!handles("https://momslist.vyomantratech.com/terms"),"Policy pages remain in the browser");
+        expect(handles(Cloud.CALLBACK),"OAuth callback is still registered");
+        expect(HOME.equals(InviteLinks.shared("Mom’s List\n"+url,false))&&HOME.equals(InviteLinks.shared(InviteLinks.LEGACY+HOME,false)),"Shared text and older links are recognised");
+        expect(InviteLinks.shared("https://unrelated.example/#"+HOME,false)==null&&InviteLinks.shared(url+"bad",true)==null,"Unrelated and malformed URLs are ignored");
+        Intent pass=new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(InviteLinks.HANDOFF+HOME));
+        expect(HOME.equals(InviteLinks.incoming(pass)),"Browser button passes the original ticket");
+        Intent view=new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url),target,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        app=(MainActivity)startActivitySync(view);
+        waitForIdleSync();
+        expect(app.me.isEmpty()&&HOME.equals(app.prefs.getString("company.pending",""))&&app.inviteDialog==null,"Preserve an invitation through sign-in without redeeming");
+        runOnMainSync(()->{
+            cloud.prefs.edit().putString("uid",USER).putString("fullName","Example").commit();
+            app.openAccount();app.screen(0);app.pending();
+        });
+        waitForIdleSync();
+        expect(app.inviteDialog!=null&&app.inviteDialog.isShowing(),"Signed-in member can review the invitation");
+        runOnMainSync(()->app.inviteDialog.cancel());
+        waitForIdleSync();
+        expect(!app.prefs.contains("company.pending")&&app.room.isEmpty(),"Cancel leaves membership and the basket alone");
+        runOnMainSync(()->app.incoming(pass));
+        waitForIdleSync();
+        expect(app.inviteDialog.isShowing(),"Warm app receives a browser handoff");
+        runOnMainSync(()->app.inviteDialog.cancel());
+        waitForIdleSync();
+    }
     void runChecks()throws Exception{
         target=getTargetContext();
         Cloud cloud=new Cloud(target);
@@ -129,8 +164,7 @@ public final class AlertChecks extends Instrumentation {
         expect(!Alerts.permitted(target)&&!Alerts.schedule(target),"No scheduling or crash when permission is denied");
         getUiAutomation().grantRuntimePermission(target.getPackageName(),android.Manifest.permission.POST_NOTIFICATIONS);
         expect(Alerts.permitted(target),"Notification permission granted");
-        cloud.prefs.edit().putString("uid",USER).putString("fullName","Example").commit();
-        app=(MainActivity)startActivitySync(new Intent(target,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        invitationChecks(cloud);
         waitForIdleSync();
         runOnMainSync(()->{app.dismissWelcome();app.screen(3);});
         click("Group notifications");

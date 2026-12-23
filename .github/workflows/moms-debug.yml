@@ -1,7 +1,7 @@
 name: Android debug
 on:
   push:
-    branches: [main, android/migration]
+    branches: [main, android/migration, android/hostinger-invites-preview]
     paths: ['android/**', '.github/workflows/moms-debug.yml', '.github/workflows/moms-smoke.yml']
 permissions:
   contents: read
@@ -43,6 +43,21 @@ jobs:
               print("Auth settings unavailable",str(err))
           PY
       - run: gradle :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - name: Verify the signed preview and prepare the Hostinger upload
+        run: |
+          set -eu
+          tools_dir=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n1)
+          python3 hostinger/package.py --tools "$(dirname "$tools_dir")" --preview-apk app/build/outputs/apk/debug/app-debug.apk --out build/hostinger
+          node hostinger/test-handoff.cjs build/hostinger/join/index.html
+      - name: Check current public routes without sending invitation codes
+        run: python3 hostinger/check-site.py build/hostinger
+      - name: Upload website files for this preview APK only
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hostinger-preview-${{ github.run_id }}
+          path: android/build/hostinger/
+          include-hidden-files: true
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ vars.MOMS_SUPABASE_KEY && 'MomsList-debug' || 'MomsList-offline-test-only' }}

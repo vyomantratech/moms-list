@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#10503e">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Shopping invitation · Mom’s List</title>
+<style>
+:root{color-scheme:light dark;--paper:#fffdf5;--ink:#13382e;--muted:#47695f;--accent:#105e47;--action:#fff;--line:#d9e4d7}
+@media(prefers-color-scheme:dark){:root{--paper:#10201d;--ink:#fff8e7;--muted:#b0c7c0;--accent:#98eaca;--action:#113b30;--line:#334f47}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;background:var(--paper);color:var(--ink);text-align:center;font:17px/1.55 system-ui,sans-serif}
+main{width:min(100%,430px);padding:32px 24px}
+svg{display:block;margin:0 auto}
+h1{font:700 clamp(2.1rem,10vw,2.9rem)/1.15 Georgia,serif;letter-spacing:-.03em;margin:14px 0 26px}
+h2{font-size:1.18rem;margin:0}
+p{margin:.45em 0 1.5em;color:var(--muted)}
+a{color:var(--accent);text-underline-offset:4px}
+.primary,button{display:block;padding:14px;width:100%;border-radius:16px;font:inherit;font-weight:650;cursor:pointer;text-decoration:none}
+.primary{background:var(--accent);color:var(--action)}
+button{background:none;border:1px solid var(--line);margin-top:10px;color:var(--accent)}
+:focus-visible{outline:3px solid #e88d32;outline-offset:3px}
+small{display:block;margin-top:20px;color:var(--muted);font-size:.9rem}
+footer{border-top:1px solid var(--line);padding-top:16px;margin-top:30px;font-size:.84rem;color:var(--muted)}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<svg viewBox="0 0 144 144" width="104" height="104" aria-hidden="true">
+    <path fill="#FFE7AA" d="M72,3a69,69 0,1 0,0.1,0Z"/>
+    <path fill="#F5BD65" d="M30,114Q72,107 114,114Q120,121 72,121Q24,121 30,114Z"/>
+    <path fill="#158066" d="M53,79Q15,53 30,26Q55,25 53,79Z"/>
+    <path fill="#78B948" d="M48,65Q31,20 61,17Q78,43 48,65Z"/>
+    <path fill="#F59036" d="M76,77L99,27Q110,11 119,29Q121,39 93,77Z"/>
+    <path fill="#FFDA94" d="M98,31l11,7 -3,4 -10,-7Z M92,43l10,6 -3,4 -9,-6Z"/>
+    <path fill="#E84A37" d="M73,42C50,28 45,65 67,74Q73,78 80,74C99,68 100,31 73,42Z"/>
+    <path fill="#124A39" d="M73,45Q67,29 85,24Q88,39 73,45Z"/>
+    <path fill="#FFAA74" d="M60,52Q62,45 67,49L63,56Z"/>
+    <path fill="#18875D" d="M94,74Q103,43 124,52Q127,71 94,74Z"/>
+    <path fill="#10503E" d="M24,63H120L111,102Q109,114 97,114H47Q35,114 33,102Z"/>
+    <path fill="#238265" d="M25,61H119Q129,61 125,72H19Q15,61 25,61Z"/>
+    <path fill="#FFF6DB" d="M72,104L56,90C47,80 64,72 72,84C80,72 97,80 88,90Z"/>
+    <path fill="#FFFFFF" d="M18,38L20,45L26,47L20,49L18,56L16,49L10,47L16,45Z M89,12L91,18L96,20L91,22L89,28L87,22L82,20L87,18Z"/>
+</svg>
+<h1>Mom’s List</h1>
+<section id="invite" hidden>
+<h2>You’ve got a shopping invitation</h2>
+<p>Open the app on your Android phone to review it. Only accept invitations from people you trust.</p>
+<a class="primary" id="open">Open Mom’s List</a>
+<button type="button" id="copy">Copy invitation link</button>
+<small id="status" role="status">This link works once, within 48 hours. If the app doesn’t open, copy the link and use Groups → Open link in Mom’s List.</small>
+</section>
+<section id="missing">
+<h2>Looking for your invitation?</h2>
+<p>Open the full link you received. If part of it is missing, ask the sender for a new one.</p>
+<noscript>Enable JavaScript or share the original link directly with the Mom’s List app.</noscript>
+</section>
+<footer><a href="/">Mom’s List</a> &nbsp;·&nbsp; Vyomantra Technologies</footer>
+</main>
+<script>
+'use strict';
+const code=location.hash.slice(1);
+if (/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(code)) {
+    const byId=id=>document.getElementById(id);
+    byId('missing').hidden=true;
+    byId('invite').hidden=false;
+    byId('open').href='intent://join/'+code+'#Intent;scheme=com.vyomantra.momslist;package=com.vyomantra.momslist;end';
+    byId('copy').onclick=async()=>{
+        try{
+            await navigator.clipboard.writeText('https://momslist.vyomantratech.com/join/#'+code);
+            byId('status').textContent='Copied. In Mom’s List, go to Groups → Open link.';
+        }catch{
+            byId('status').textContent='Use the browser’s Share menu to send the original link to Mom’s List.';
+        }
+    };
+}
+</script>
+</body>
+</html>
