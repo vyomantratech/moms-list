@@ -1,0 +1,142 @@
+name: Offline phone check
+on: workflow_call
+permissions:
+  contents: read
+  actions: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ vars.MOMS_SUPABASE_KEY && 'MomsList-debug' || 'MomsList-offline-test-only' }}
+      - name: Start a small Android 11 device
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sudo chown "$(id -u)" /dev/kvm
+          sdkmanager "system-images;android-30;google_apis;x86_64" >/dev/null
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n shopping -k "system-images;android-30;google_apis;x86_64"
+          config=$(find "$HOME" -name shopping.ini -print -quit)
+          if [ -n "$config" ]; then export ANDROID_AVD_HOME="$(dirname "$config")"; fi
+          emulator -list-avds | grep shopping
+          emulator -avd shopping -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 1536 > /tmp/emu.log 2>&1 &
+          pid=$!
+          sleep 5
+          kill -0 "$pid" || { cat /tmp/emu.log; exit 1; }
+          timeout 90 adb wait-for-device || { cat /tmp/emu.log; exit 1; }
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell wm size 720x1600
+          adb shell wm density 320
+          adb shell input keyevent 82
+          adb shell wm dismiss-keyguard
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb install app-debug.apk
+          stat -c "%s bytes" app-debug.apk
+      - name: Exercise list in both languages without connectivity
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          python3 - <<'PY'
+          import subprocess as sp, time, re, xml.etree.ElementTree as ET
+          def shell(*args):
+              return sp.check_output(['adb','shell',*map(str,args)],text=True)
+          def start(index):
+              print(shell('am','start','-W','-n','com.vyomantra.momslist/.MainActivity'))
+              time.sleep(1.1)
+              with open('welcome-'+str(index)+'.png','wb') as image:
+                  image.write(sp.check_output(['adb','exec-out','screencap','-p']))
+              saved=shell('run-as','com.vyomantra.momslist','cat','shared_prefs/shopping.xml')
+              expected=(index+1)%4
+              assert ET.fromstring(saved).find("./int[@name='nextQuote']").get("value")==str(expected),saved
+              print('Verified rotation position',index)
+              time.sleep(1.8)
+          def find(text, tap=False):
+              for i in range(3):
+                  time.sleep(.4)
+                  shell('uiautomator','dump','/sdcard/ui.xml')
+                  xml=shell('cat','/sdcard/ui.xml')
+                  nodes=list(ET.fromstring(xml).iter('node'))
+                  for n in nodes:
+                      if any(" ".join(text.split())==" ".join(val.split()) for val in (n.get('text',''),n.get('content-desc',''))):
+                          if tap:
+                              a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+                              shell('input','tap',(a+c)//2,(b+d)//2)
+                          print('Found',text)
+                          return
+              print([n.get('text') for n in nodes])
+              print(shell('logcat','-b','crash','-d')[-1800:])
+              raise AssertionError(text)
+          def screen(name):
+              with open(name+'.png','wb') as image:
+                  image.write(sp.check_output(['adb','exec-out','screencap','-p']))
+          for index in range(4):
+              start(index)
+              if index==0:
+                  find("Sign in")
+                  screen("signin")
+              shell('am','force-stop','com.vyomantra.momslist')
+          # Synthetic offline cache fixture on this disposable emulator only.
+          fixture=b'<map><string name="uid">offline-fixture</string><string name="email">test@example.invalid</string></map>'
+          sp.run(['adb','shell','run-as com.vyomantra.momslist sh -c "cat > shared_prefs/company_account.xml"'],input=fixture,check=True)
+          start(4)
+          with open('shopping.png','wb') as image:
+              image.write(sp.check_output(['adb','exec-out','screencap','-p']))
+          find('Rice',True)
+          shell('input','text','2')
+          time.sleep(.6);shell('input','keyevent','111')
+          find('+ Add',True)
+          find('Rice\n2 kg',True)
+          find('1 of 1 picked  ·  All done!')
+          shell('am','force-stop','com.vyomantra.momslist')
+          start(5)
+          find('Rice\n2 kg')
+          find('Catalogue',True)
+          time.sleep(1)
+          screen("catalogue")
+          shell('input','keyevent','4')
+          time.sleep(.5)
+          find('Profile',True)
+          find('Dark mode',True)
+          time.sleep(.7)
+          find('Light mode')
+          screen("profile-dark")
+          find('Basket',True)
+          screen('shopping-dark')
+          find('English',True)
+          find('தமிழ்',True)
+          find('அரிசி',True)
+          shell('input','keyevent','111')
+          find('+ சேர்',True)
+          find('அரிசி\n1 kg')
+          find('1 / 2')
+          screen('tamil-dark')
+          import json
+          def verify_saved_basket():
+              raw=shell('run-as','com.vyomantra.momslist','cat','shared_prefs/user.offline-fixture.xml')
+              rows=json.loads(ET.fromstring(raw).find("./string[@name='items.']").text)
+              assert [r[:4] for r in rows]==[['Rice','2','kg',True],['அரிசி','1','kg',False]],rows
+              print('Saved both entries with correct amounts and check states')
+          verify_saved_basket()
+          xml=ET.fromstring(shell('cat','/sdcard/ui.xml'))
+          area=next(n for n in xml.iter('node') if n.get("class")=="android.widget.ScrollView")
+          x,y,right,bottom=map(int,re.findall(r'\d+',area.get('bounds')))
+          print('Scroll area', x,y,right,bottom)
+          shell('input','swipe',(x+right)//2,bottom-40,(x+right)//2,y+70,550)
+          time.sleep(1)
+          screen('completed-items')
+          shell('uiautomator','dump','/sdcard/ui.xml')
+          print([n.get('text') for n in ET.fromstring(shell('cat','/sdcard/ui.xml')).iter('node')])
+          shell('am','force-stop','com.vyomantra.momslist')
+          start(6)
+          find('1 / 2')
+          verify_saved_basket()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Phone-screens
+          path: '*.png'
+          if-no-files-found: warn
