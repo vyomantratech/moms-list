@@ -11,12 +11,12 @@ import java.util.*;
 import java.util.concurrent.*;
 
 final class Cloud {
-    static final String BASE="https://npdmomhxedfykwswwrhi.supabase.co";
-    static final String KEY="sb_publishable_nlwIr-1vZquBEGFxOjuVxQ_0nmZUNkG";
+    static final String BASE="https://riwlqecorqkqlvzfenhq.supabase.co";
+    static final String KEY=BuildConfig.SUPABASE_KEY;
     static final String CALLBACK="com.vyomantra.momslist://login/callback";
     static final ExecutorService IO=Executors.newSingleThreadExecutor();
     final SharedPreferences prefs;
-    Cloud(Context context){prefs=context.getSharedPreferences("account",0);}
+    Cloud(Context context){prefs=context.getSharedPreferences("company_account",0);}
     String uid(){return prefs.getString("uid","");}
     static JSONObject obj(Object... pairs){
         JSONObject j=new JSONObject();
@@ -37,6 +37,7 @@ final class Cloud {
         return BASE+"/auth/v1/authorize?provider=google&redirect_to="+Uri.encode(CALLBACK)+"&code_challenge_method=s256&code_challenge="+challenge;
     }
     JSONObject request(String path,JSONObject body,String token)throws Exception{
+        if(KEY.isEmpty())throw new IOException("Company connection is not configured in this build.");
         HttpURLConnection h=(HttpURLConnection)new URL(BASE+path).openConnection();
         h.setConnectTimeout(10000);h.setReadTimeout(14000);h.setInstanceFollowRedirects(false);
         h.setRequestProperty("apikey",KEY);h.setRequestProperty("Content-Type","application/json");
