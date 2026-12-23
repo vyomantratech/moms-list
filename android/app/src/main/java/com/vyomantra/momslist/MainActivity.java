@@ -259,6 +259,7 @@ public class MainActivity extends Activity {
         pending();
     }
     void loginScreen(){
+        if(Cloud.KEY.isEmpty())sub("Offline test build · company sign-in is not configured.");
         ImageView logo=put(page,new ImageView(this),28,false);
         logo.setImageResource(R.drawable.basket);logo.getLayoutParams().height=dp(95);
         heading("Mom’s List");
@@ -301,21 +302,21 @@ public class MainActivity extends Activity {
         String text=u==null?i.getStringExtra(Intent.EXTRA_TEXT):u.toString();
         if(text!=null){
             String code=extract(text);
-            if(code!=null)prefs.edit().putString("pending",code).apply();
+            if(code!=null)prefs.edit().putString("company.pending",code).apply();
         }
         pending();
     }
     void pending(){
-        String code=prefs.getString("pending","");
+        String code=prefs.getString("company.pending","");
         if(me.isEmpty()||code.isEmpty())return;
-        prefs.edit().remove("pending").apply();
+        prefs.edit().remove("company.pending").apply();
         confirm("Open invitation?","Accept a shared list or join a group from someone you trust.",()->redeem(code));
     }
     void confirm(String title,String message,Runnable apply){
         new AlertDialog.Builder(this).setTitle(title).setMessage(message).setNegativeButton(android.R.string.cancel,null)
             .setPositiveButton(android.R.string.ok,(d,w)->apply.run()).show();
     }
-    static final String LINK="https://github.com/Roobin251/Mom-s-list/blob/main/SHARE.md#";
+    static final String LINK="https://github.com/vyomantratech/moms-list/blob/main/SHARE.md#";
     String extract(String text){
         java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}").matcher(text);
         return m.find()?m.group():null;
