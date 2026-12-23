@@ -42,11 +42,17 @@ jobs:
           except Exception as err:
               print("Auth settings unavailable",str(err))
           PY
-      - run: gradle :app:assembleDebug --stacktrace
+      - run: gradle :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ vars.MOMS_SUPABASE_KEY && 'MomsList-debug' || 'MomsList-offline-test-only' }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-test-runner
+          path: android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          retention-days: 1
           if-no-files-found: error
 
   offline:
