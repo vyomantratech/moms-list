@@ -1,0 +1,31 @@
+name: Import pinned Mom's List Android history
+on:
+  push:
+    branches: [migration/import-android]
+    paths: ['.github/workflows/import-android.yml']
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f08679a0d7da4b35d86d21b884afac2ede797b66
+          fetch-depth: 0
+      - name: Join the two histories on an isolated branch
+        run: |
+          set -eu
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -c http.https://github.com/.extraheader= fetch --no-tags https://github.com/Roobin251/Mom-s-list.git a9064b1b5a559f7f9136b1b33348262189c1241a
+          test "$(git rev-parse FETCH_HEAD)" = "a9064b1b5a559f7f9136b1b33348262189c1241a"
+          git switch -c android/migration
+          git merge --no-commit --no-ff --allow-unrelated-histories FETCH_HEAD
+          git restore --source=HEAD --staged --worktree -- .github/workflows
+          git diff --exit-code HEAD -- index.html
+          test -f android/app/src/main/AndroidManifest.xml
+          git commit -m "Bring the Android app and original history into Vyomantra alongside the web prototype"
+          git merge-base --is-ancestor a9064b1b5a559f7f9136b1b33348262189c1241a HEAD
+          git push origin HEAD:refs/heads/android/migration
