@@ -24,6 +24,11 @@ begin
  perform public.family(jsonb_build_object('op','send','thread',t,'body','பால்'));
  perform public.family(jsonb_build_object('op','send','thread',g,'body','Basket','kind','basket'));
  perform set_config('request.jwt.claim.sub',b::text,true);
+ v:=public.family('{"op":"home"}');
+ if (v->'latest'->(t::text)->>'unread') is distinct from 'true' or (v->'latest') ? (g::text) then raise exception 'Incorrect inbox';end if;
+ begin
+  perform public.family(jsonb_build_object('op','members','thread',g));raise exception 'Leaked members';
+ exception when others then if sqlerrm<>'Members only' then raise;end if;end;
  v:=public.family(jsonb_build_object('op','feed','thread',t));
  if v#>>'{posts,0,body}' is distinct from 'பால்' then raise exception 'Missing message'; end if;
  mid:=(v#>>'{posts,0,id}')::bigint;
@@ -44,6 +49,12 @@ begin
  if v->>'active' is distinct from 'true' then raise exception 'Answer failed'; end if;
  perform public.family(jsonb_build_object('op','hangup','call',c));
  if exists(select from ml_private.rings where id=c and offer is not null) then raise exception 'Stale offer'; end if;
+ insert into ml_private.people values(g,b);
+ if jsonb_array_length(public.family(jsonb_build_object('op','members','thread',g))->'members')<>1 then raise exception 'Missing shared member'; end if;
+ insert into ml_private.rings(thread,src,dst,answered,until_at,ended) values(t,a,b,now(),now()+interval '1 day',now()+interval '1 day');
+ begin
+  perform public.family(jsonb_build_object('op','dial','thread',t,'sdp',repeat('x',32)));raise exception 'Quota bypass';
+ exception when others then if sqlerrm<>'Daily calling allowance reached' then raise;end if;end;
  perform public.family(jsonb_build_object('op','block','user',b));
  perform set_config('request.jwt.claim.sub',b::text,true);
  begin

@@ -33,7 +33,7 @@ final class Calls {
         a.microphone(()->begin(person,null));
     }
     void check(){
-        if(a.me.isEmpty()||checking||(!a.started&&!busy())||a.me.equals("sample-account"))return;
+        if(a.me.isEmpty()||a.cloud.prefs.getString("access","").isEmpty()||checking||(!a.started&&!busy()))return;
         if(peer!=null&&callId.isEmpty())return;
         int seq=serial;
         checking=true;
@@ -41,7 +41,8 @@ final class Calls {
             checking=false;
             if(seq!=serial)return;
             if(!r.has("id")||(!callId.isEmpty()&&!callId.equals(r.optString("id")))){
-                if(peer!=null||incoming!=null)end(false);return;
+                if(peer!=null||incoming!=null)end(false);
+                if(a.tab==4&&!a.chats.thread.isEmpty())a.chats.refresh();return;
             }
             if(peer==null){
                 if(r.optBoolean("incoming")&&!r.optBoolean("active")&&incoming==null){

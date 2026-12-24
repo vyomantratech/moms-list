@@ -7,6 +7,22 @@ import org.json.JSONObject;
 
 /** Started only from visible, explicit place/answer actions. */
 public final class CallService extends Service {
+    static final int MESSAGE=4143;
+    static final String CHAT="com.vyomantra.momslist.CHAT";
+    static void message(Context c){
+        if(!Alerts.permitted(c))return;
+        try{
+            Notification.Builder b;
+            if(Build.VERSION.SDK_INT>=26){
+                NotificationChannel channel=new NotificationChannel("family_chats","Chats",NotificationManager.IMPORTANCE_DEFAULT);
+                Alerts.manager(c).createNotificationChannel(channel);
+                b=new Notification.Builder(c,"family_chats");
+            }else b=new Notification.Builder(c);
+            Alerts.manager(c).notify(MESSAGE,b.setSmallIcon(R.drawable.ic_alert).setContentTitle("Mom’s List")
+                .setContentText("New message · Open chats").setContentIntent(open(c,CHAT)).setAutoCancel(true)
+                .setCategory(Notification.CATEGORY_MESSAGE).setVisibility(Notification.VISIBILITY_PRIVATE).build());
+        }catch(RuntimeException ignored){}
+    }
     static final String OPEN="com.vyomantra.momslist.OPEN_CALL",END="com.vyomantra.momslist.END_CALL";
     static final int ONGOING=4141,INCOMING=4142;
     static PendingIntent open(Context c,String action){

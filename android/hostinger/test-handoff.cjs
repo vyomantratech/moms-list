@@ -9,7 +9,7 @@ function render(hash){
     const elements = {};
     for (const [,id] of html.matchAll(/ id="([^"]+)"/g)) elements[id] = {};
     vm.runInNewContext(script, {
-        location:{hash}, document:{getElementById:id=>elements[id]},
+        location:{hash}, document:{getElementById:id=>elements[id],querySelector:s=>(elements[s]={})},
         navigator:{clipboard:{writeText:value=>{elements.copied=value;}}}
     });
     return elements;
@@ -18,6 +18,11 @@ async function test(){
     for(const invalid of ['', '#broken', '#'+ticket+'extra', '#'+ticket+'%23Intent;']){
         assert.equal(render(invalid).open.href, undefined);
     }
+    const person=render('#user-roobin_demo');
+    assert.equal(person.open.href,'intent://join/user-roobin_demo#Intent;scheme=com.vyomantra.momslist;package=com.vyomantra.momslist;end');
+    await person.copy.onclick();
+    assert.equal(person.copied,'https://momslist.vyomantratech.com/join/#user-roobin_demo');
+    assert.equal(render('#user-bad%23Intent').open.href,undefined);
     const page=render('#'+ticket);
     assert.equal(page.open.href,'intent://join/'+ticket+'#Intent;scheme=com.vyomantra.momslist;package=com.vyomantra.momslist;end');
     assert.equal(page.invite.hidden,false);

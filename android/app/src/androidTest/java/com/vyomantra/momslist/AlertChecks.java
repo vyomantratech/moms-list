@@ -156,6 +156,63 @@ public final class AlertChecks extends Instrumentation {
         runOnMainSync(()->app.inviteDialog.cancel());
         waitForIdleSync();
     }
+    void familyScreens(){
+        runOnMainSync(()->{
+            app.dismissWelcome();
+            expect(People.parse(InviteLinks.BASE+"user-test_shop").equals("test_shop"),"Profile QR uses approved domain");
+            expect(People.parse(InviteLinks.BASE+"user-test_shop%23Intent").isEmpty(),"Malformed profile ignored");
+            expect(People.parse(InviteLinks.url(HOME)).isEmpty(),"Basket ticket stays separate from contact");
+            JSONObject peer=Cloud.obj("id",HOME,"user",FLAT,"title","shopper","accepted",true);
+            app.screen(4);
+            app.chats.generation++;
+            app.chats.drawHome(Cloud.obj("handle","test_account","links",new JSONArray().put(peer),
+                "groups",new JSONArray(),"blocked",new JSONArray(),"discover",false));
+            expect(app.tab==4&&app.chats.people.handle().equals("test_account"),"Chats renders a registered user");
+            app.chats.open(peer);
+            app.chats.draw(new JSONArray().put(Cloud.obj("id",1,"kind","text","body","பால்","name","shopper","mine",false))
+                .put(Cloud.obj("id",2,"kind","voice","body","Voice note","mine",true,"seen",1)));
+            expect(app.chats.feed.getChildCount()==2,"Tamil message and voice bubble render");
+            app.chats.editor.setText("Rice");
+            app.screen(0);
+            expect("Rice".equals(app.account.getString("draft."+HOME,"")),"Conversation draft is saved");
+            expect(app.nav.getVisibility()==View.VISIBLE&&app.chats.composer==null,"Chat releases composer on return");
+            String legacy=new JSONArray().put(new JSONArray().put("Milk").put("1").put("L").put(false)).toString();
+            app.decode(legacy);
+            String id=app.items.get(0).id;
+            app.items.get(0).voice="voice-fixture";
+            app.decode(app.encode());
+            expect(app.items.get(0).voice.equals("voice-fixture")&&app.items.get(0).id.equals(id),"Product voice payload and ID survive round trip");
+            app.items.clear();app.account.edit().remove("handle").remove("draft."+HOME).apply();
+        });
+        waitForIdleSync();
+    }
+    void verifyAudioOffer()throws Exception{
+        getUiAutomation().grantRuntimePermission(target.getPackageName(),android.Manifest.permission.RECORD_AUDIO);
+        java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+        String[] result={""};
+        AudioPeer[] pair=new AudioPeer[2];
+        runOnMainSync(()->{
+            pair[0]=new AudioPeer(new AudioPeer.Listener(){
+                public void failed(String error){result[0]=error;ready.countDown();}
+                public void connected(){}
+                public void description(String offer){
+                    if(!offer.contains("m=audio")||offer.contains("m=video")){failed("Expected audio only");return;}
+                    pair[1]=new AudioPeer(new AudioPeer.Listener(){
+                        public void failed(String error){result[0]=error;ready.countDown();}
+                        public void connected(){}
+                        public void description(String answer){
+                            pair[0].answer(answer);result[0]=answer.contains("m=audio")?"OK":"Missing audio";ready.countDown();
+                        }
+                    });
+                    pair[1].start(target,offer);
+                }
+            });
+            pair[0].start(target,null);
+        });
+        ready.await(18,java.util.concurrent.TimeUnit.SECONDS);
+        runOnMainSync(()->{for(AudioPeer p:pair)if(p!=null)p.close();});
+        expect("OK".equals(result[0]),"WebRTC audio-only offer and answer on emulator "+result[0]);
+    }
     void runChecks()throws Exception{
         target=getTargetContext();
         Cloud cloud=new Cloud(target);
@@ -165,6 +222,8 @@ public final class AlertChecks extends Instrumentation {
         getUiAutomation().grantRuntimePermission(target.getPackageName(),android.Manifest.permission.POST_NOTIFICATIONS);
         expect(Alerts.permitted(target),"Notification permission granted");
         invitationChecks(cloud);
+        familyScreens();
+        verifyAudioOffer();
         waitForIdleSync();
         runOnMainSync(()->{app.dismissWelcome();app.screen(3);});
         click("Group notifications");

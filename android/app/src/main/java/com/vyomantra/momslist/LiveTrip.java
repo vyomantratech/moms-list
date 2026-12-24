@@ -25,7 +25,7 @@ public final class LiveTrip extends Service {
                 main.post(()->{
                     if(!valid())return;
                     if(!ring.optBoolean("incoming")||ring.optBoolean("active"))Alerts.manager(this).cancel(CallService.INCOMING);
-                    else CallService.ring(this,ring);
+                    else if(!MainActivity.visible)CallService.ring(this,ring);
                 });
             }catch(Exception ignored){}
         });
@@ -74,7 +74,7 @@ public final class LiveTrip extends Service {
         activeUser=user;
         until=SystemClock.elapsedRealtime()+DURATION;
         main.postDelayed(this::end,DURATION);
-        events=new FamilyEvents(cloud,(event,id)->{if(event.equals("call")||event.equals("resume"))checkCall();});
+        events=new FamilyEvents(cloud,(event,id)->{if(event.equals("call")||event.equals("resume"))checkCall();else if(event.equals("send")&&valid()&&!MainActivity.visible)CallService.message(this);});
         events.start();poll();return START_NOT_STICKY;
     }
     boolean valid(){

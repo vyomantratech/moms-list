@@ -76,7 +76,7 @@ final class Chats {
             }),16,false);
             return;
         }
-        a.account.edit().putString("handle",v.optString("handle")).apply();
+        a.account.edit().putString("handle",v.optString("handle")).apply();Alerts.manager(a).cancel(CallService.MESSAGE);
         LinearLayout row=a.card(a.page,12,14);
         row.setBackground(a.glass(a.SOFT,22));
         a.put(row,a.label("@"+people.handle(),19,a.INK,true),0,false);
@@ -142,8 +142,17 @@ final class Chats {
         LinearLayout row=a.put(panel,a.line(false),3,false);
         TextView avatar=a.put(row,a.label(initial(person),19,a.GREEN,true),2,false);
         avatar.setGravity(Gravity.CENTER);avatar.setBackground(a.bg(a.SOFT,22));a.square(avatar,42);
-        TextView label=a.put(row,a.label((group?"":"@")+person.optString("title"),16,a.INK,true),12,true);
-        label.setMinHeight(a.dp(60));label.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout column=a.put(row,a.line(true),12,true);
+        column.setMinimumHeight(a.dp(62));
+        TextView label=a.put(column,a.label((group?"":"@")+person.optString("title"),16,a.INK,true),0,false);
+        label.setMaxLines(1);label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        JSONObject latest=directory.optJSONObject("latest");
+        JSONObject summary=latest==null?null:latest.optJSONObject(person.optString("id"));
+        String preview=summary==null?(group?"Shared shopping list":"Start a conversation"):summary.optString("body");
+        boolean unread=summary!=null&&summary.optBoolean("unread");
+        TextView detail=a.put(column,a.label(preview,13,unread?a.GREEN:a.MUTED,unread),3,false);
+        detail.setMaxLines(1);detail.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        if(unread){TextView dot=a.put(row,a.label("",1,a.GREEN,false),4,false);a.square(dot,9);dot.setBackground(a.bg(a.GREEN,5));}
         a.ripple(row,a.bg(a.WHITE,14));row.setOnClickListener(v->open(person));
         a.put(row,a.iconButton(group?"basket":"call",group?"Open basket":"Call contact",a.GREEN,b->{
             if(group)a.selectRoom(person.optString("id"),person.optString("title"));else a.calls.dial(person);
@@ -153,6 +162,18 @@ final class Chats {
         String s=d.optString("title").trim();
         return s.isEmpty()?"·":s.substring(0,s.offsetByCodePoints(0,1)).toUpperCase(Locale.ROOT);
     }
+    void callMember(){
+        String id=a.room;
+        if(people.handle().isEmpty()){a.screen(4);return;}
+        api(Cloud.obj("op","members","thread",id),r->{
+            if(!a.room.equals(id)||a.tab!=0)return;
+            JSONArray list=r.optJSONArray("members");
+            if(list==null||list.length()==0){a.tip("Add a group member as a contact in Chats first.");return;}
+            String[] names=new String[list.length()];
+            for(int i=0;i<names.length;i++)names[i]="@"+list.optJSONObject(i).optString("title");
+            new AlertDialog.Builder(a).setTitle("Call about this basket").setItems(names,(dialog,index)->a.calls.dial(list.optJSONObject(index))).show();
+        });
+    }
     void group(String id,String title){
         a.screen(4);
         if(people.handle().isEmpty())return;
@@ -161,7 +182,7 @@ final class Chats {
     void open(JSONObject d){
         leave();room=d;thread=d.optString("id");a.page.removeAllViews();
         boolean group=d.optBoolean("group");String name=d.optString("title");
-        a.nav.setVisibility(View.GONE);
+        a.nav.setVisibility(View.GONE);a.pop(a.page);
         header=a.line(false);a.frame.addView(header,a.frame.indexOfChild(a.scroll),new LinearLayout.LayoutParams(-1,-2));
         header.setBackground(a.glass(a.WHITE,20));a.pad(header,6,4);
         a.put(header,a.iconButton("back","Back to chats",a.GREEN,b->a.screen(4)),0,false);
@@ -206,7 +227,8 @@ final class Chats {
     }
     void text(){if(editor!=null&&!a.value(editor).isEmpty())send("text",a.value(editor),null,room);}
     void send(String kind,String body,String media,JSONObject dest){
-        if(sending||dest==null)return;
+        if(dest==null)return;
+        if(sending){a.tip("Still sending your previous message.");return;}
         int seq=generation;String target=dest.optString("id");boolean here=thread.equals(target);
         JSONObject p=Cloud.obj("op","send","thread",target,"kind",kind,"body",body,"media",media,"nonce",UUID.randomUUID().toString());
         if(reply!=0&&here)p=copyWith(p,"reply",reply);
@@ -231,11 +253,13 @@ final class Chats {
         if(thread.isEmpty()||!a.started)return;
         if(loading){again=true;return;}
         int seq=generation;loading=true;
+        long requestedPage=before;
         JSONObject req=Cloud.obj("op","feed","thread",thread);
         if(before>0)copyWith(req,"before",before);
         run(req,v->{
             if(generation!=seq)return;
             loading=false;
+            if(before!=requestedPage){again=false;refresh();return;}
             String writing=v.optString("typing");
             typing.setText(writing.isEmpty()?"":writing+" is typing…");
             a.timer.removeCallbacks(clearTyping);a.timer.postDelayed(clearTyping,4300);
@@ -271,7 +295,9 @@ final class Chats {
             String reaction=p.optString("reactions");
             if(!reaction.isEmpty())a.put(bubble,a.label(reaction,16,a.INK,false),4,false);
             int seen=p.optInt("seen");
-            String stamp=android.text.format.DateFormat.getTimeFormat(a).format(new Date(p.optLong("time")));
+            long timestamp=p.optLong("time");
+            String stamp=android.text.format.DateUtils.isToday(timestamp)?"":android.text.format.DateFormat.getDateFormat(a).format(new Date(timestamp))+" · ";
+            stamp+=android.text.format.DateFormat.getTimeFormat(a).format(new Date(timestamp));
             a.put(bubble,a.label(stamp+(mine?(seen>0?"  ·  Seen "+seen:"  ·  Sent"):""),11,a.MUTED,false),4,false);
             bubble.setOnLongClickListener(v->{options(p);return true;});
             bubble.setOnClickListener(v->{
