@@ -116,7 +116,7 @@ final class Hub {
         if(lock==null)avatar(row,title,53,false);
         else{
             ImageView icon=a.put(row,new ImageView(a),0,false);a.square(icon,53);
-            icon.setBackground(a.bg(a.BANNER,28));icon.setImageDrawable(a.symbol(lock,Color.WHITE,23));
+            icon.setScaleType(ImageView.ScaleType.CENTER);icon.setBackground(a.bg(a.BANNER,28));icon.setImageDrawable(a.symbol(lock,Color.WHITE,23));
         }
         LinearLayout copy=a.put(row,a.line(true),13,true);
         single(a.put(copy,a.label(title,18,a.INK,true),0,false));

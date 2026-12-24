@@ -154,13 +154,13 @@ final class Calls {
         p.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
             new int[]{a.BANNER,a.berry?0xff260e18:0xff0a2421}));
         a.centered(p,"momlist",17,a.SNOW,true,6);
-        a.put(p,new View(a),0,true);
+        a.put(p,new Space(a),0,true).getLayoutParams().height=0;
         LinearLayout center=a.put(p,a.line(false),14,false);center.setGravity(Gravity.CENTER);
         a.hub.avatar(center,name,108,false);
         a.heavy(a.centered(p,name,31,a.SNOW,true,20));
         TextView state=a.centered(p,ringing?"Incoming voice call":detail.isEmpty()?label:detail,18,a.SNOW,false,9);
         if(!ringing)duration=state;
-        a.put(p,new View(a),0,true);
+        a.put(p,new Space(a),0,true).getLayoutParams().height=0;
         LinearLayout controls=a.put(p,a.line(false),22,false);
         if(ringing){
             key(controls,"end","Decline",0xffcf3048,()->end(true));

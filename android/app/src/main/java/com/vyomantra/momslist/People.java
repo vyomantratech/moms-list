@@ -73,9 +73,9 @@ final class People {
     void qr(){
         try{
             int size=600;
-            BitMatrix b=new MultiFormatWriter().encode(link(),BarcodeFormat.QR_CODE,size,size);
+            BitMatrix matrix=new MultiFormatWriter().encode(link(),BarcodeFormat.QR_CODE,size,size);
             int[] pixels=new int[size*size];
-            for(int y=0;y<size;y++)for(int x=0;x<size;x++)pixels[y*size+x]=b.get(x,y)?0xff123a30:Color.WHITE;
+            for(int y=0;y<size;y++)for(int x=0;x<size;x++)pixels[y*size+x]=matrix.get(x,y)?0xff123a30:Color.WHITE;
             ImageView image=new ImageView(a);image.setAdjustViewBounds(true);
             image.setImageBitmap(Bitmap.createBitmap(pixels,size,size,Bitmap.Config.ARGB_8888));
             image.setContentDescription("Profile QR for @"+handle());

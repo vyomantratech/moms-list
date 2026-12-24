@@ -1150,9 +1150,9 @@ public class MainActivity extends ShoppingUi {
         FrameLayout search=put(composerRow,new FrameLayout(this),0,true);
         name=input(tr("Search or add an item|தேடு அல்லது பொருளைச் சேர்|खोजें या सामान जोड़ें|ಹುಡುಕಿ ಅಥವಾ ಸೇರಿಸಿ|వెతకండి లేదా జోడించండి|തിരയുക അല്ലെങ്കിൽ ചേർക്കുക"),"");
         name.setContentDescription(tr("Search products|தேடு|खोजें|ಹುಡುಕಿ|వెతకండి|തിരയുക"));
-        if(lang==0)name.setHint("Add an item, e.g. 2 kg rice");
+        if(lang==0)name.setHint("Add, e.g. 2 kg rice");
         name.setBackground(bg(WHITE,28));
-        withIcon(name,"search",GREEN);name.setPaddingRelative(dp(14),dp(10),dp(50),dp(10));
+        withIcon(name,"search",GREEN);name.setPaddingRelative(dp(14),dp(10),dp(14),dp(10));
         name.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.addView(name,new FrameLayout.LayoutParams(-1,-2));
         erase=iconButton("close",t("Clear search","தேடலை அழி"),MUTED,v->{name.setText("");qty.setText("");unit.setSelection(0);});
@@ -1180,6 +1180,7 @@ public class MainActivity extends ShoppingUi {
         watch(name,()->{
             boolean has=!value(name).isEmpty();
             fields.setVisibility(has?View.VISIBLE:View.GONE);erase.setVisibility(name.length()>0?View.VISIBLE:View.GONE);
+            name.setPaddingRelative(dp(14),dp(10),dp(has?50:14),dp(10));
             hideMatches();
             if(!has){qty.setText("");unit.setSelection(0);}
             if(has&&!choosing)timer.postDelayed(searchTask,110);
@@ -1234,7 +1235,7 @@ public class MainActivity extends ShoppingUi {
         LinearLayout top=put(basketHeader,line(false),0,false);
         ImageButton back=put(top,iconButton("back","Back to lists",SNOW,b->screen(5)),0,false);
         ripple(back,bg(0x26ffffff,28));
-        put(top,new View(this),0,true);
+        put(top,new Space(this),0,true).getLayoutParams().height=1;
         if(!room.isEmpty()){
             put(top,iconButton("call","Call a member",SNOW,v->chats.callMember()),0,false);
             put(top,iconButton("chat","Group chat",SNOW,v->chats.group(room,title)),0,false);
@@ -1260,7 +1261,7 @@ public class MainActivity extends ShoppingUi {
         rows=put(hub.body,line(true),6,false);
         tools=put(hub.body,line(false),10,false);
         restore=put(tools,link(undoText(),v->undoChange()),0,false);withIcon(restore,"undo",GREEN);
-        put(tools,new View(this),0,true);
+        put(tools,new Space(this),0,true).getLayoutParams().height=1;
         finishButton=put(tools,button(finishLabel(),SOFT,v->finishTrip()),4,false);
         render();
     }
