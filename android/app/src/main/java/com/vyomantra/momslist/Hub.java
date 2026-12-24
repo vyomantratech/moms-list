@@ -16,6 +16,7 @@ final class Hub {
     LinearLayout header,body,results,filters;
     EditText query;
     int filter,category;
+    boolean privateOnly;
     int generation;
     Hub(MainActivity activity){a=activity;chat=a.chats;}
     String lists(){return a.tr("Lists|பட்டியல்கள்|सूचियाँ|ಪಟ್ಟಿಗಳು|జాబితాలు|ലിസ്റ്റുകൾ");}
@@ -62,7 +63,7 @@ final class Hub {
             String name=id==4?chat.title():id==5?lists():id==6?contacts():a.profile();
             String glyph=id==4?"chat":id==5?"lists":id==6?"groups":"profile";
             boolean selected=active==id;
-            Button b=a.put(a.nav,a.link(name,v->{if(id==5)category=0;if(id==4)filter=0;a.screen(id);}),0,true);
+            Button b=a.put(a.nav,a.link(name,v->{if(id==5){category=0;privateOnly=false;}if(id==4)filter=0;a.screen(id);}),0,true);
             b.setSelected(selected);b.setTextSize(12);b.setTextColor(selected?a.INK:a.MUTED);
             b.setMaxLines(2);b.setEllipsize(TextUtils.TruncateAt.END);b.setContentDescription(name);
             b.setMinHeight(a.dp(60));a.pad(b,0,1);
@@ -134,6 +135,10 @@ final class Hub {
         for(int i=0;i<links.length();i++){JSONObject v=links.optJSONObject(i);if(v!=null&&v.optBoolean("accepted")==accepted)out.add(v);}
         return out;
     }
+    String display(JSONObject person){
+        String alias=a.account.getString("alias."+person.optString("user"),"");
+        return alias.isEmpty()||person.optBoolean("group")?person.optString("title"):alias;
+    }
     JSONObject latest(JSONObject item){
         JSONObject summaries=chat.directory.optJSONObject("latest");
         JSONObject last=summaries==null?null:summaries.optJSONObject(item.optString("id"));
@@ -143,10 +148,11 @@ final class Hub {
         int seq=++generation;
         chat.run(Cloud.obj("op","home"),v->{
             if(seq!=generation||!chat.thread.isEmpty())return;
+            if(body!=null&&body.findViewWithTag("retry")!=null)body.removeView(body.findViewWithTag("retry"));
             chat.drawHome(v);
         },true,()->{
-            if(seq!=generation||body==null)return;
-            a.put(body,a.link("Offline · Retry",b->a.screen(a.tab)),12,false);
+            if(seq!=generation||body==null||body.findViewWithTag("retry")!=null)return;
+            a.put(body,a.link("Offline · Retry",b->a.screen(a.tab)),12,false).setTag("retry");
         });
     }
     void remember(JSONObject data){
@@ -163,7 +169,8 @@ final class Hub {
         query=a.put(header,a.input(a.tr("Search chats and lists|அரட்டை அல்லது பட்டியல்|चैट और सूचियाँ खोजें|ಚಾಟ್ ಮತ್ತು ಪಟ್ಟಿಗಳು|చాట్లు, జాబితాలు|ചാറ്റും ലിസ്റ്റുകളും"),""),16,false);
         query.setBackground(a.bg(0x30000000,28));query.setTextColor(a.SNOW);query.setHintTextColor(0xeaffffff);
         a.withIcon(query,"search",Color.WHITE);a.pad(query,16,10);
-        a.watch(query,this::conversations);a.doneKey(query,()->a.keyboard(query));
+        EditText search=query;
+        a.watch(search,this::conversations);a.doneKey(search,()->a.keyboard(search));
         LinearLayout active=a.put(header,a.line(false),12,false);a.pad(active,12,9);a.ripple(active,a.bg(0x30000000,38));
         int total=0,done=0;for(MainActivity.Item item:a.items)if(!item.unit.equals("note")){total++;if(item.picked)done++;}
         String current=a.listTitle();
@@ -190,15 +197,23 @@ final class Hub {
         }
         String key=a.value(query).toLowerCase(Locale.ROOT).replaceFirst("^@","");
         if(filter!=1&&mine().toLowerCase(Locale.ROOT).contains(key))
-            entry(results,mine(),a.t("Private on this phone","இந்தச் சாதனத்தில் மட்டும்"),"lock",()->{category=0;a.screen(5);});
+            entry(results,mine(),a.t("Private on this phone","இந்தச் சாதனத்தில் மட்டும்"),"lock",()->{category=0;privateOnly=true;a.screen(5);});
+        if(filter!=1&&(!key.isEmpty()||filter==2)){
+            for(String storage:a.account.getAll().keySet()){
+                if(!storage.startsWith("title.local."))continue;
+                String id=storage.substring(6),name=a.account.getString(storage,"");
+                if(!name.toLowerCase(Locale.ROOT).contains(key))continue;
+                entry(results,name,mine(),"lists",()->a.openLocal(id));
+            }
+        }
         ArrayList<JSONObject> rows=contacts(true);
         JSONArray groups=array(chat.directory,"groups");
         for(int i=0;i<groups.length();i++)rows.add(groups.optJSONObject(i));
         Collections.sort(rows,(x,y)->Long.compare(latest(y).optLong("time"),latest(x).optLong("time")));
         for(JSONObject data:rows){
-            String title=data.optString("title");JSONObject last=latest(data);
+            String title=display(data);JSONObject last=latest(data);
             boolean unread=last.optBoolean("unread"),group=data.optBoolean("group");
-            if(filter==1&&!unread||filter==2&&!group||!title.toLowerCase(Locale.ROOT).contains(key))continue;
+            if(filter==1&&!unread||filter==2&&!group||!(title+" "+data.optString("title")).toLowerCase(Locale.ROOT).contains(key))continue;
             LinearLayout row=entry(results,title,last.optString("body",group?"Shared list":"Start a conversation"),null,()->chat.open(data));
             LinearLayout end=a.put(row,a.line(true),5,false);
             a.put(end,a.label(time(last.optLong("time")),12,unread?a.GREEN:a.MUTED,unread),0,false);
@@ -250,7 +265,8 @@ final class Hub {
         }
         a.put(body,a.label("On momlist",19,a.INK,true),4,false);
         for(JSONObject d:contacts(true)){
-            LinearLayout row=entry(body,d.optString("title"),"@"+d.optString("title"),null,()->chat.open(d));
+            LinearLayout row=entry(body,display(d),"@"+d.optString("title"),null,()->chat.open(d));
+            row.setOnLongClickListener(v->{chat.safety(d.optString("user"));return true;});
             a.put(row,a.iconButton("chat","Message "+d.optString("title"),a.GREEN,v->chat.open(d)),2,false);
         }
         if(contacts(true).isEmpty())a.put(body,a.label(joined?"Add friends by username, QR or verified contact.":"Pick a username to start chatting. You can shop without one.",15,a.MUTED,false),10,false);
@@ -288,7 +304,7 @@ final class Hub {
         a.put(head,a.iconButton("close","Close",a.INK,v->d.dismiss()),0,false);
         entry(p,mine(),"Private on this phone","lock",()->{d.dismiss();create(null);});
         for(JSONObject person:contacts(true)){
-            entry(p,person.optString("title"),"Shared with @"+person.optString("title"),null,()->{d.dismiss();create(person);});
+            entry(p,display(person),"Shared with @"+person.optString("title"),null,()->{d.dismiss();create(person);});
         }
         entry(p,contacts(),"Add someone","profile",()->{d.dismiss();a.screen(6);});
         entry(p,a.groups(),"Open or create a group list","groups",()->{d.dismiss();a.screen(1);});
@@ -382,20 +398,24 @@ final class Hub {
             TextView name=a.centered(tile,labels[i],13,ink,true,0);name.setMaxLines(2);
             float w=(a.getResources().getDisplayMetrics().widthPixels-a.dp(62))/((float)labels.length);
             name.setTextScaleX(Math.min(1f,Math.max(.75f,w/name.getPaint().measureText(labels[i]))));
-            if(interactive){tile.setSelected(selected);tile.setOnClickListener(v->{category=id;dashboard();});}
+            if(interactive){tile.setSelected(selected);tile.setOnClickListener(v->{category=id;privateOnly=false;dashboard();});}
         }
     }
     void dashboard(){
         shell();LinearLayout row=a.put(header,a.line(false),0,false);
-        a.heavy(a.put(row,a.label(lists(),34,a.SNOW,true),0,true));
+        a.heavy(a.put(row,a.label(privateOnly?mine():lists(),34,a.SNOW,true),0,true));
         a.put(row,a.iconButton("history",a.history(),a.SNOW,b->a.screen(2)),0,false);
         ArrayList<ListInfo> all=summaries();int[] counts=new int[4];
         for(ListInfo x:all){
             if(x.finished){counts[3]++;continue;}
-            counts[0]++;if(x.sent)counts[1]++;if(x.received)counts[2]++;
+            if(!privateOnly||x.local)counts[0]++;if(x.sent)counts[1]++;if(x.received)counts[2]++;
         }
         stats(header,counts,new String[]{todo(),a.tr("Sent|அனுப்பியவை|भेजे|ಕಳಿಸಿದ|పంపినవి|അയച്ചവ"),a.tr("Received|பெற்றவை|प्राप्त|ಸ್ವೀಕೃತ|వచ్చినవి|ലഭിച്ചവ"),a.tr("Finished|முடிந்தவை|पूर्ण|ಮುಗಿದವು|పూర్తి|കഴിഞ്ഞവ")},true);
+        if(privateOnly&&category==0){
+            a.put(body,a.link("Show shared lists too",v->{privateOnly=false;dashboard();}),0,false);
+        }
         for(ListInfo x:all){
+            if(privateOnly&&category==0&&!x.local)continue;
             if(x.finished!=(category==3)||category==1&&!x.sent||category==2&&!x.received)continue;
             LinearLayout card=a.put(body,a.line(true),body.getChildCount()==0?0:12,false);
             a.pad(card,16,14);a.ripple(card,a.bg(a.WHITE,24));

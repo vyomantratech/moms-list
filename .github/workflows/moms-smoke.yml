@@ -147,11 +147,29 @@ jobs:
           assert len(photo)<140000 and photo.startswith("/9j/")
           legacy=ET.Element("map")
           ET.SubElement(legacy,"string",name="items.").text=json.dumps([["This one","","note",False,photo,"Meera",""]])
+          # Mock inbox exists only in the emulator's isolated preferences.
+          inbox={'handle':'test_shopper','links':[{'id':'a','title':'anita','accepted':True,'user':'u1'},{'id':'b','title':'rahul','accepted':True,'user':'u2'}],
+                 'groups':[{'id':'g','group':True,'title':'Family'}],
+                 'latest':{'a':{'body':'Can you bring the milk?', 'unread':True,'time':int(time.time()*1000)},
+                           'g':{'body':'Buying vegetables'},'b':{'body':'I picked up the rice'}}}
+          ET.SubElement(legacy,'string',name='inbox').text=json.dumps(inbox)
+          ET.SubElement(legacy,'string',name='alias.u1').text='Mom'
+          ET.SubElement(legacy,'string',name='alias.u2').text='Rahul'
+          ET.SubElement(legacy,'string',name='handle').text=inbox['handle']
+          ET.SubElement(legacy,'string',name='list.index').text=json.dumps([{'id':'g','title':'Family','done':1,'total':3,'received':True,'icons':['Rice','Milk','Tomato']}])
           fixture_file('user.offline-fixture',ET.tostring(legacy))
           start(4)
           no_keyboard()
           find('Chats',False,'Button')
           screen('chats')
+          find('Unread',True)
+          find('Mom')
+          assert 'Rahul' not in {node.get('text') for node in nodes()}
+          find('All',True)
+          find('Mom',True)
+          find('Message',False,'EditText')
+          screen('conversation')
+          find('Back to chats',True)
           find('Contacts',True,'Button')
           screen('contacts')
           find('New list',True)
@@ -160,6 +178,9 @@ jobs:
           find('Close',True)
           find('Lists',True,'Button')
           screen('lists')
+          find('Received',True)
+          find('Family')
+          find('To buy',True)
           find('My list',True,'TextView')
           no_keyboard()
           no_catalogue()
@@ -221,6 +242,13 @@ jobs:
           find('Meera',False,'EditText')
           screen('edit-profile')
           find('Cancel',True)
+          find('Berry theme',True)
+          time.sleep(1)
+          find('Chats',True,'Button')
+          screen('berry')
+          find('Profile',True,'Button')
+          find('Berry theme',True)
+          time.sleep(1)
           find('Dark mode',True)
           time.sleep(1)
           find('Dark mode')
@@ -257,7 +285,7 @@ jobs:
         if: always()
         run: |
           echo "::group::Offline fixture thumbnails"
-          for n in signin registration chats lists contacts choose-list shopping compose notes photo-note search profile profile-dark shopping-dark tamil-dark; do
+          for n in signin registration chats conversation berry lists contacts choose-list shopping compose notes photo-note search profile profile-dark shopping-dark tamil-dark; do
             if [ -f "$n.png" ]; then
               java -cp /tmp Preview "$n.png" 252 | base64 -w 2500 | sed "s/^/preview-$n /"
             fi

@@ -285,10 +285,10 @@ public class MainActivity extends ShoppingUi {
     String basketDraft="",quantityDraft="";
     int draftUnit;
     void screen(int n){
-        chats.leave();hub.reset();
+        keyboard(getCurrentFocus());chats.leave();hub.reset();
         if(form!=null)frame.removeView(form);
         form=null;
-        keyboard(getCurrentFocus());timer.removeCallbacks(searchTask);
+        timer.removeCallbacks(searchTask);
         if(tab==0&&name!=null&&!me.isEmpty()){
             basketDraft=name.getText().toString();quantityDraft=qty.getText().toString();draftUnit=unit.getSelectedItemPosition();
         }
@@ -348,7 +348,7 @@ public class MainActivity extends ShoppingUi {
         }
         loadProfile();
         if(started)events.start();
-        if(prefs.contains("contactLink"))screen(4);
+        if(prefs.contains("contactLink"))screen(6);
         pending();
     }
     static final int LOGIN=0, REGISTER=1, RESET=2;
@@ -559,8 +559,26 @@ public class MainActivity extends ShoppingUi {
         });
     }
     void confirm(String title,String message,Runnable apply){
-        new AlertDialog.Builder(this).setTitle(title).setMessage(message).setNegativeButton(android.R.string.cancel,null)
-            .setPositiveButton(android.R.string.ok,(d,w)->apply.run()).show();
+        LinearLayout panel=line(true);Dialog d=sheet(panel);
+        heavy(put(panel,label(title,22,INK,true),0,false));
+        put(panel,label(message,15,MUTED,false),10,false);
+        LinearLayout actions=put(panel,line(false),18,false);
+        put(actions,link(cancelText(),v->d.dismiss()),0,true);
+        put(actions,button(getString(android.R.string.ok),GREEN,v->{d.dismiss();apply.run();}),8,true);
+    }
+    interface Choice {void select(int index);}
+    void choices(String title,String[] names,int selected,Choice action){
+        LinearLayout panel=line(true);Dialog d=sheet(panel);
+        LinearLayout head=put(panel,line(false),0,false);
+        heavy(put(head,label(title,22,INK,true),0,true));
+        put(head,iconButton("close",t("Close","மூடு"),INK,v->d.dismiss()),4,false);
+        for(int i=0;i<names.length;i++){
+            int id=i;
+            Button b=put(panel,link(names[i],v->{d.dismiss();action.select(id);}),4,false);
+            b.setTextSize(16);b.setTextColor(selected==id?GREEN:INK);pad(b,10,9);
+            b.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+            if(selected==id){withIcon(b,"check",GREEN);ripple(b,bg(SOFT,16));}
+        }
     }
     void send(String body){
         sharing=true;
@@ -598,9 +616,16 @@ public class MainActivity extends ShoppingUi {
     }
     interface Answer{void accept(String s);}
     void prompt(String title,Answer done){
-        EditText e=input(title,"");
-        new AlertDialog.Builder(this).setTitle(title).setView(e).setNegativeButton(android.R.string.cancel,null)
-            .setPositiveButton(android.R.string.ok,(d,w)->{String s=e.getText().toString().trim();if(!s.isEmpty())done.accept(s);}).show();
+        LinearLayout panel=line(true);Dialog d=sheet(panel);
+        heavy(put(panel,label(title,22,INK,true),0,false));
+        EditText e=put(panel,input(title,""),12,false);
+        LinearLayout actions=put(panel,line(false),16,false);
+        put(actions,link(cancelText(),v->d.dismiss()),0,true);
+        Button ok=put(actions,button(getString(android.R.string.ok),GREEN,v->{
+            if(value(e).isEmpty()){e.setError(title);return;}
+            d.dismiss();done.accept(value(e));
+        }),6,true);
+        doneKey(e,ok::performClick);
     }
     void selectRoom(String id,String label){
         account.edit().putString("current",id).remove("localId").putString("title."+id,label).apply();
@@ -644,7 +669,8 @@ public class MainActivity extends ShoppingUi {
         if(started){
             sync();alerts.refreshAlerts();
             if(!me.isEmpty()){
-                if(!events.connected()&&!calls.busy())calls.check();
+                if(!events.connected()&&!calls.connectingOrActive())calls.check();
+                if(!events.connected()&&tab==4&&chats.thread.isEmpty()&&!chats.people.handle().isEmpty()&&hub.query!=null)hub.refresh();
                 if(!chats.thread.isEmpty())chats.refresh();
             }
             timer.postDelayed(this,9000);
@@ -746,13 +772,12 @@ public class MainActivity extends ShoppingUi {
         doneKey(repeat,save::performClick);
     }
     void language(){
-        new AlertDialog.Builder(this).setTitle(tr("Language|மொழி|भाषा|ಭಾಷೆ|భాష|ഭാഷ")).setSingleChoiceItems(languages,lang,(d,i)->{
-            d.dismiss();
+        choices(tr("Language|மொழி|भाषा|ಭಾಷೆ|భాష|ഭാഷ"),languages,lang,i->{
             if(i==lang)return;
             lang=i;ta=lang==1;prefs.edit().putInt("language",i).apply();
             if(me.isEmpty())rememberForm();
             screen(tab);
-        }).show();
+        });
     }
     String fullName(){return cloud.prefs.getString("fullName","").trim();}
     String shoppingName(){
@@ -785,12 +810,12 @@ public class MainActivity extends ShoppingUi {
     void photoMenu(){
         String data=account.getString("photo","");
         if(data.isEmpty()){pick(true);return;}
-        new AlertDialog.Builder(this).setTitle(t("Profile picture","சுயவிவரப் படம்")).setItems(
-            new String[]{t("View picture","படத்தைப் பார்"),t("Change picture","படத்தை மாற்று"),t("Remove picture","படத்தை நீக்கு")},(d,i)->{
+        choices(t("Profile picture","சுயவிவரப் படம்"),
+            new String[]{t("View picture","படத்தைப் பார்"),t("Change picture","படத்தை மாற்று"),t("Remove picture","படத்தை நீக்கு")},-1,i->{
                 if(i==0)preview(data);
                 else if(i==1)pick(true);
                 else confirm("Remove profile picture?","Your account will show initials instead.",()->setProfile(""));
-            }).show();
+            });
     }
     void setting(LinearLayout parent,String icon,String text,String detail,Boolean on,View.OnClickListener click){
         if(parent.getChildCount()>0)rule(parent,0);
@@ -1029,6 +1054,11 @@ public class MainActivity extends ShoppingUi {
     void finishTrip(){
         confirm("Finish shopping?","Save this trip on your phone and clear the active list"+(room.isEmpty()?".":" for everyone."),()->{
             archive(listTitle(),encode());undo=encode();items.clear();save();
+            if(!localId.isEmpty()){
+                String id=localId;
+                account.edit().remove(key()).remove("title."+id).remove("changed."+id).apply();
+                openLocal("");hub.privateOnly=false;hub.category=3;screen(5);
+            }
         });
     }
     Catalogue catalogue;
@@ -1174,9 +1204,19 @@ public class MainActivity extends ShoppingUi {
         Dialog d=sheet(p);
         menuAction(d,p,"groups",t("Switch list","பட்டியலை மாற்று"),()->screen(5),false);
         menuAction(d,p,"groups",groups(),()->screen(1),false);
-        if(!localId.isEmpty())menuAction(d,p,"edit","Rename list",()->prompt("List name",newTitle->{
-            title=newTitle;account.edit().putString("title."+localId,title).apply();screen(0);
-        }),false);
+        if(!localId.isEmpty()){
+            String id=localId;
+            menuAction(d,p,"edit","Rename list",()->prompt("List name",newTitle->{
+                if(!localId.equals(id))return;
+                title=newTitle;account.edit().putString("title."+localId,title).apply();screen(0);
+            }),false);
+            menuAction(d,p,"trash","Remove private list",()->confirm("Remove "+title+"?","A copy of nonempty lists stays in History on this phone.",()->{
+                if(!localId.equals(id))return;
+                if(!items.isEmpty())archive(title,encode());
+                account.edit().remove(key()).remove("title."+id).remove("changed."+id).apply();
+                openLocal("");screen(5);
+            }),true);
+        }
         if(undo!=null)menuAction(d,p,"undo",undoText(),this::undoChange,false);
         if(!items.isEmpty()){
             menuAction(d,p,"check",finishLabel(),this::finishTrip,false);
@@ -1349,27 +1389,31 @@ public class MainActivity extends ShoppingUi {
         });
     }
     void edit(Item i){
-        LinearLayout panel=line(true);panel.setPadding(dp(20),dp(8),dp(20),0);
+        LinearLayout panel=line(true);Dialog dialog=sheet(panel);
+        heavy(put(panel,label(tr("Edit item|பொருளைத் திருத்து|सामान बदलें|ವಸ್ತು ತಿದ್ದು|వస్తువును మార్చు|സാധനം തിരുത്തുക"),22,INK,true),0,false));
         EditText n=put(panel,input(tr("Item|பொருள்|सामान|ವಸ್ತು|వస్తువు|സാധനം"),i.name),0,false);
         EditText q=put(panel,input(tr("Quantity|அளவு|मात्रा|ಪ್ರಮಾಣ|పరిమాణం|അളവ്"),i.qty),6,false);
         q.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
         Spinner u=put(panel,units(i.unit),4,false);
-        if(i.voice.isEmpty())put(panel,link("Record a voice note",v->{if(items.contains(i))recordFor(i);}),6,false);
+        if(i.voice.isEmpty())put(panel,link("Record a voice note",v->{if(items.contains(i)){dialog.dismiss();recordFor(i);}}),6,false);
         if(!i.voice.isEmpty()){
             put(panel,link("Remove voice note",v->{
                 if(items.contains(i)){undo=encode();i.voice="";save();v.setVisibility(View.GONE);}
             }),7,false);
         }
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(tr("Edit item|பொருளைத் திருத்து|सामान बदलें|ವಸ್ತು ತಿದ್ದು|వస్తువును మార్చు|സാധനം തിരുത്തുക")).setView(panel)
-            .setNegativeButton(tr("Cancel|ரத்து|रद्द करें|ರದ್ದು|రద్దు|റദ്ദാക്കുക"),null).setNeutralButton(tr("Delete|நீக்கு|हटाएँ|ಅಳಿಸಿ|తొలగించు|നീക്കുക"),(d,w)->{
-                if(!items.contains(i)){tip("This item changed. Open it again.");return;}undo=encode();items.remove(i);save();
-            }).setPositiveButton(tr("Save|சேமி|सहेजें|ಉಳಿಸಿ|సేవ్|സംരക്ഷിക്കുക"),null).show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+        LinearLayout actions=put(panel,line(false),12,false);
+        put(actions,link(cancelText(),v->dialog.dismiss()),0,true);
+        Button save=put(actions,button(saveText(),GREEN,v->{
             if(!valid(n,q))return;
             if(!items.contains(i)){dialog.dismiss();tip("This item changed. Open it again.");return;}
-            undo=encode();i.name=n.getText().toString().trim();i.qty=amount(q);
+            undo=encode();i.name=value(n);i.qty=amount(q);
             i.unit=u.getSelectedItem().toString();dialog.dismiss();save();
-        });
+        }),8,true);
+        doneKey(q,save::performClick);
+        menuAction(dialog,panel,"trash",tr("Delete|நீக்கு|हटाएँ|ಅಳಿಸಿ|తొలగించు|നീക്കുക"),()->{
+            if(!items.contains(i)){tip("This item changed. Open it again.");return;}
+            undo=encode();items.remove(i);save();
+        },true);
     }
     void clear(boolean pickedOnly){
         if(items.isEmpty())return;
@@ -1385,7 +1429,7 @@ public class MainActivity extends ShoppingUi {
             }).show();
     }
     void share(){
-        new AlertDialog.Builder(this).setTitle("Share a copy").setItems(new String[]{"One-use link · includes photos","Text only · works offline"},(d,k)->{
+        choices("Share a copy",new String[]{"One-use link · includes photos","Text only · works offline"},-1,k->{
             if(k==0){
                 try{sendLink(Cloud.obj("action","share","items",new JSONArray(encode())));}catch(Exception e){tip("Unable to share");}
             }else{
@@ -1393,6 +1437,6 @@ public class MainActivity extends ShoppingUi {
                 for(Item it:items)out.append("\n").append(it.unit.equals("note")?"Note: ":it.picked?"✓ ":"□ ").append(it.name).append(it.unit.equals("note")?"":" · "+it.qty+" "+it.unit);
                 send(out.toString());
             }
-        }).show();
+        });
     }
 }

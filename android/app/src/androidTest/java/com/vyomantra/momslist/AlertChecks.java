@@ -166,12 +166,21 @@ public final class AlertChecks extends Instrumentation {
             app.screen(4);
             app.chats.generation++;
             app.chats.drawHome(Cloud.obj("handle","test_account","links",new JSONArray().put(peer),
-                "groups",new JSONArray(),"blocked",new JSONArray(),"discover",false));
+                "groups",new JSONArray(),"blocked",new JSONArray(),"discover",false,
+                "latest",Cloud.obj(HOME,Cloud.obj("body","New list","unread",true,"time",System.currentTimeMillis()))));
             expect(app.tab==4&&app.chats.people.handle().equals("test_account"),"Chats renders a registered user");
+            app.hub.filter=1;app.hub.conversations();
+            expect(app.hub.results.getChildCount()==1,"Unread filter matches the private conversation");
+            app.hub.query.setText("Nobody");
+            expect(app.hub.results.getChildCount()==1&&app.hub.results.getChildAt(0) instanceof TextView,"Search excludes non-matching people");
+            app.hub.filter=0;app.hub.query.setText("");
             app.chats.open(peer);
             app.chats.draw(new JSONArray().put(Cloud.obj("id",1,"kind","text","body","பால்","name","shopper","mine",false))
                 .put(Cloud.obj("id",2,"kind","voice","body","Voice note","mine",true,"seen",1)));
             expect(app.chats.feed.getChildCount()==2,"Tamil message and voice bubble render");
+            ArrayList<View> buttons=new ArrayList<>();
+            app.chats.feed.findViewsWithText(buttons,"Play voice note",View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+            expect(!buttons.isEmpty(),"Voice player is inside the conversation");
             app.chats.editor.setText("Rice");
             app.screen(0);
             expect("Rice".equals(app.account.getString("draft."+HOME,"")),"Conversation draft is saved");
@@ -187,7 +196,16 @@ public final class AlertChecks extends Instrumentation {
             app.items.get(0).voice="voice-fixture";
             app.decode(app.encode());
             expect(app.items.get(0).voice.equals("voice-fixture")&&app.items.get(0).id.equals(id),"Product voice payload and ID survive round trip");
-            app.items.clear();app.account.edit().remove("handle").remove("draft."+HOME).apply();
+            app.items.clear();
+            app.openLocal("local.breakfast");app.name.setText("2 kg rice");app.addItem();
+            expect(app.items.size()==1&&"rice".equals(app.items.get(0).name)&&"kg".equals(app.items.get(0).unit),"Quick entry recognises units");
+            app.openLocal("local.supper");
+            expect(app.items.isEmpty(),"Named lists have separate storage");
+            app.openLocal("local.breakfast");
+            expect(app.items.size()==1&&"2".equals(app.items.get(0).qty),"Return to an offline named list");
+            app.openLocal("");
+            app.account.edit().remove("items.local.breakfast").remove("changed.local.breakfast")
+                .remove("handle").remove("inbox").remove("draft."+HOME).apply();
         });
         waitForIdleSync();
     }

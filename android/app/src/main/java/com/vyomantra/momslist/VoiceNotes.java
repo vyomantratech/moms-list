@@ -54,6 +54,7 @@ final class VoiceNotes {
     private void sheet(String title,Send send){
         stop();locked=false;
         LinearLayout p=a.line(true);a.pad(p,20,12);
+        a.heavy(a.put(p,a.label(title,22,a.INK,true),0,false));
         Meter meter=a.put(p,new Meter(a),4,false);meter.getLayoutParams().height=a.dp(52);
         TextView status=a.centered(p,"Up to 45 seconds",16,a.INK,true,6);
         Button hold=a.put(p,a.button("Hold to record",a.GREEN,v->{}),12,false);
@@ -62,7 +63,7 @@ final class VoiceNotes {
         a.put(controls,a.button("Cancel",a.WASH,v->stop()),0,true);
         Button finish=a.put(controls,a.button("Save note",a.SOFT,v->finish(send)),8,true);
         finish.setEnabled(false);
-        dialog=new AlertDialog.Builder(a).setTitle(title).setView(p).setOnCancelListener(d->stop()).show();
+        dialog=a.sheet(p);dialog.setOnCancelListener(d->stop());
         Runnable tick=new Runnable(){public void run(){
             if(recorder==null)return;
             int elapsed=(int)((SystemClock.elapsedRealtime()-start)/1000);
@@ -121,7 +122,6 @@ final class VoiceNotes {
     private Row active;
     private String requested="";
     private int playId;
-    boolean rebinding;
     private final class Row {
         String id;
         ImageButton button;
@@ -144,7 +144,6 @@ final class VoiceNotes {
     }
     String format(int ms){return String.format(Locale.ROOT,"%d:%02d",ms/60000,ms/1000%60);}
     void finishBinding(){
-        rebinding=false;
         if(active!=null&&!active.button.isAttachedToWindow())detachPlayer();
     }
     void detachPlayer(){if(player!=null||!requested.isEmpty())stop();}

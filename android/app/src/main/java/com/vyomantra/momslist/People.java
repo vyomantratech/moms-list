@@ -35,7 +35,7 @@ final class People {
         String s=parse(Intent.ACTION_SEND.equals(i.getAction())?i.getStringExtra(Intent.EXTRA_TEXT):i.getDataString());
         if(s.isEmpty())return false;
         a.showOnStart=false;a.dismissWelcome();a.prefs.edit().putString("contactLink",s).apply();
-        if(a.me.isEmpty())a.tip("Sign in to add @"+s);else a.screen(4);
+        if(a.me.isEmpty())a.tip("Sign in to add @"+s);else a.screen(6);
         return true;
     }
     void request(String name){
@@ -79,7 +79,11 @@ final class People {
             ImageView image=new ImageView(a);image.setAdjustViewBounds(true);
             image.setImageBitmap(Bitmap.createBitmap(pixels,size,size,Bitmap.Config.ARGB_8888));
             image.setContentDescription("Profile QR for @"+handle());
-            new AlertDialog.Builder(a).setTitle("@"+handle()).setView(image).setPositiveButton("Share",(d,w)->share()).setNegativeButton("Done",null).show();
+            LinearLayout p=a.line(true);Dialog d=a.sheet(p);
+            a.heavy(a.centered(p,"@"+handle(),22,a.INK,true,0));
+            a.put(p,image,12,false);image.setMaxHeight(a.dp(310));
+            a.put(p,a.button("Share",a.GREEN,b->{d.dismiss();share();}),12,false);
+            a.put(p,a.link("Done",b->d.dismiss()),4,false);
         }catch(Exception e){a.tip("QR unavailable. Share your link instead.");}
     }
     void result(int code,Intent data){

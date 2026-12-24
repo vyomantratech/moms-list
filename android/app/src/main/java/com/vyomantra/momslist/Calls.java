@@ -32,6 +32,7 @@ final class Calls {
     };
     Calls(MainActivity app){a=app;}
     boolean busy(){return peer!=null||incoming!=null||answering;}
+    boolean connectingOrActive(){return peer!=null;}
     void dial(JSONObject person){
         if(person==null||!person.optBoolean("accepted"))return;
         if(busy()||incoming!=null){a.tip("Another call is in progress");return;}
@@ -60,11 +61,15 @@ final class Calls {
         },true,()->checking=false);
     }
     long now(){return SystemClock.elapsedRealtime();}
+    private String callerName(JSONObject r){
+        for(JSONObject person:a.hub.contacts(true))if(person.optString("id").equals(r.optString("thread")))return a.hub.display(person);
+        return r.optString("name");
+    }
     private void ring(JSONObject r){
         if(r.optInt("seconds")<=0)return;
         a.dismissWelcome();a.notes.stop();callId=r.optString("id");
         Alerts.manager(a).cancel(CallService.INCOMING);
-        name=r.optString("name");
+        name=callerName(r);
         incoming=phone(true,r);
         a.root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         int seq=serial;
@@ -76,7 +81,7 @@ final class Calls {
         boolean caller=ring==null;
         String basket=a.room;
         int seq=++serial;
-        name=caller?person.optString("title"):ring.optString("name");
+        name=caller?a.hub.display(person):callerName(ring);
         callId=caller?"":ring.optString("id");
         label=caller?"Starting":"Answering";
         remoteSet=!caller;connected=muted=false;deadline=now()+45000;

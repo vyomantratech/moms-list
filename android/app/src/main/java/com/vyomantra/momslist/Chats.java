@@ -68,11 +68,24 @@ final class Chats {
     }
     void respond(JSONObject person,String op){api(Cloud.obj("op",op,"thread",person.optString("id")),r->home());}
     void safety(String user){
-        new AlertDialog.Builder(a).setTitle("Contact options").setItems(new String[]{"Block","Report"},(d,i)->{
-            if(i==0)a.confirm("Block this person?","Direct messages and calls will stop. Shared baskets remain accessible to members.",()->
-                api(Cloud.obj("op","block","user",user),r->a.screen(4)));
-            else a.prompt("Describe the problem",s->api(Cloud.obj("op","report","user",user,"body",s),r->a.tip("Report saved for review.")));
-        }).show();
+        LinearLayout p=a.line(true);Dialog d=a.sheet(p);
+        a.heavy(a.put(p,a.label("Contact options",22,a.INK,true),0,false));
+        for(JSONObject person:a.hub.contacts(true))if(user.equals(person.optString("user"))){
+            a.menuAction(d,p,"edit","Name on this phone",()->{
+                LinearLayout fields=a.line(true);Dialog edit=a.sheet(fields);
+                EditText name=a.put(fields,a.input("Name",a.hub.display(person)),0,false);a.limit(name,36);
+                a.put(fields,a.label("Only you see this name. Their username stays @"+person.optString("title")+".",14,a.MUTED,false),10,false);
+                a.put(fields,a.button(a.saveText(),a.GREEN,b->{
+                    a.account.edit().putString("alias."+user,a.value(name)).apply();edit.dismiss();
+                    if(room!=null&&user.equals(room.optString("user")))open(person);
+                    else if(thread.isEmpty())a.screen(a.tab);
+                }),12,false);
+            },false);
+            break;
+        }
+        a.menuAction(d,p,"lock","Block",()->a.confirm("Block this person?","Direct messages and calls will stop. Shared baskets remain accessible to members.",()->
+            api(Cloud.obj("op","block","user",user),r->{a.account.edit().remove("inbox").remove("alias."+user).apply();directory=new JSONObject();a.screen(4);})),true);
+        a.menuAction(d,p,"note","Report",()->a.prompt("Describe the problem",s->api(Cloud.obj("op","report","user",user,"body",s),r->a.tip("Report saved for review."))),false);
     }
     String initial(JSONObject d){
         String s=d.optString("title").trim();
@@ -84,10 +97,10 @@ final class Chats {
         api(Cloud.obj("op","members","thread",id),r->{
             if(!a.room.equals(id)||a.tab!=0)return;
             JSONArray list=r.optJSONArray("members");
-            if(list==null||list.length()==0){a.tip("Add a group member as a contact in Chats first.");return;}
+            if(list==null||list.length()==0){a.tip("Add a group member in Contacts first.");return;}
             String[] names=new String[list.length()];
-            for(int i=0;i<names.length;i++)names[i]="@"+list.optJSONObject(i).optString("title");
-            new AlertDialog.Builder(a).setTitle("Call about this basket").setItems(names,(dialog,index)->a.calls.dial(list.optJSONObject(index))).show();
+            for(int i=0;i<names.length;i++)names[i]=a.hub.display(list.optJSONObject(i));
+            a.choices("Call about this basket",names,-1,index->a.calls.dial(list.optJSONObject(index)));
         });
     }
     void group(String id,String title){
@@ -97,7 +110,7 @@ final class Chats {
     }
     void open(JSONObject d){
         a.keyboard(a.getCurrentFocus());leave();a.hub.reset();a.tab=4;room=d;thread=d.optString("id");a.page.removeAllViews();a.scroll.scrollTo(0,0);
-        boolean group=d.optBoolean("group");String name=d.optString("title");
+        boolean group=d.optBoolean("group");String name=a.hub.display(d);
         a.nav.setVisibility(View.GONE);a.pop(a.page);
         header=a.line(false);a.frame.addView(header,a.frame.indexOfChild(a.scroll),new LinearLayout.LayoutParams(-1,-2));
         header.setBackgroundColor(a.BANNER);a.pad(header,4,8);a.frame.setBackgroundColor(a.BANNER);
@@ -106,7 +119,7 @@ final class Chats {
         a.hub.avatar(header,name,42,false);
         LinearLayout h=a.put(header,a.line(true),10,true);
         a.hub.single(a.put(h,a.label(name,18,a.SNOW,true),0,false));
-        typing=a.hub.single(a.put(h,a.label(group?"Shared shopping list":"@"+name,12,0xddffffff,false),0,false));
+        typing=a.hub.single(a.put(h,a.label(group?"Shared shopping list":"@"+d.optString("title"),12,0xddffffff,false),0,false));
         dial=a.put(header,a.iconButton(group?"basket":"call",group?"Open basket":"Call",a.SNOW,b->{
             if(group)a.selectRoom(d.optString("id"),name);else a.calls.dial(d);
         }),0,false);
@@ -198,7 +211,6 @@ final class Chats {
     void draw(JSONArray posts){
         boolean follow=feed.getChildCount()==0||!a.scroll.canScrollVertically(1);
         feed.removeAllViews();
-        a.notes.rebinding=true;
         if(before>0)a.put(feed,a.link("Latest messages",v->{signature="";before=0;refresh();}),0,false);
         if(posts.length()==40)a.put(feed,a.link("Earlier messages",v->{before=posts.optJSONObject(0).optLong("id");refresh();}),0,false);
         if(posts.length()==0)a.centered(feed,"You’re all caught up",16,a.MUTED,false,26);
@@ -250,15 +262,15 @@ final class Chats {
         long id=p.optLong("id");
         String[] reactions={"👍","❤️","😂","🙏","✅",""};
         String[] actions=p.optBoolean("mine")?new String[]{"Reply","React","Forward"}:new String[]{"Reply","React","Forward","Block or report"};
-        new AlertDialog.Builder(a).setItems(actions,(dlg,which)->{
+        a.choices("Message",actions,-1,which->{
             if(which==0){
                 reply=id;String s=p.optString("body");
                 quote.setText("↳ "+s.substring(0,Math.min(s.length(),60))+"   ×");quote.setVisibility(View.VISIBLE);editor.requestFocus();
             }else if(which==1){
-                new AlertDialog.Builder(a).setTitle("React").setItems(new String[]{"👍","❤️","😂","🙏","✅","Remove reaction"},(d,w)->
-                    api(Cloud.obj("op","react","thread",thread,"post",id,"body",reactions[w]),v->refresh())).show();
+                a.choices("React",new String[]{"👍","❤️","😂","🙏","✅","Remove reaction"},-1,w->
+                    api(Cloud.obj("op","react","thread",thread,"post",id,"body",reactions[w]),v->refresh()));
             }else if(which==2)forward(p);else safety(p.optString("user"));
-        }).show();
+        });
     }
     void forward(JSONObject post){
         if(post.optString("kind").equals("basket")){a.tip("Share an invitation from Groups to grant basket access.");return;}
@@ -276,12 +288,12 @@ final class Chats {
                 }
             }
             if(dest.isEmpty()){a.tip("Add another contact or group first.");return;}
-            new AlertDialog.Builder(a).setTitle("Forward to").setItems(names.toArray(new String[0]),(dlg,w)->{
+            a.choices("Forward to",names.toArray(new String[0]),-1,w->{
                 if(generation!=seq)return;
                 String body=post.optString("body");
                 if(post.optBoolean("hasMedia"))media(post,s->send(post.optString("kind"),body,s,dest.get(w)));
                 else send("text",body,null,dest.get(w));
-            }).show();
+            });
         });
     }
 }
