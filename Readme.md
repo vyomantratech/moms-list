@@ -18,6 +18,10 @@
 
 Mom’s List is a shared shopping list for Indian households. Add milk from home while a flatmate is at the shop, attach a photo of the right packet, and see who picked it up when the basket syncs.
 
+## Next release
+
+**[Read the Mom’s List 2.0 product brief](Moms-List-2.0.md)** · Shared baskets during calls, voice notes on products, family chat and the ₹0 pilot plan.
+
 ## Try the Android preview
 
 **[Download the preview APK ZIP](https://github.com/vyomantratech/moms-list/actions/runs/51388800499/artifacts/17684804938)** · [Preview build](https://github.com/vyomantratech/moms-list/actions/runs/51388800499) · [App Link verification](https://github.com/vyomantratech/moms-list/actions/runs/51517769324)
