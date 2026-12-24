@@ -1,90 +1,115 @@
 # Mom’s List 2.0 · Talk while you shop
 
-**Vyomantra Technologies · Android prototype · Product brief, 24 December 2026**
+**Vyomantra Technologies · Android 2.0.0-alpha04 · Build 12 · 24 December 2026**
 
-You’re at the shop. Amma adds tomatoes to the family basket and leaves a voice note saying how ripe they should be. You call her from the conversation. She adds milk while you tick off the tomatoes. You both stay in the same list throughout the call.
+Amma adds tomatoes to the family basket and leaves a voice note describing how ripe they should be. At the shop, you call her from the conversation. She adds milk while you tick off the tomatoes. Both of you can keep shopping during the call.
 
-That’s the experience we’re building.
-
-[Android builds](https://github.com/vyomantratech/moms-list/actions/workflows/moms-debug.yml) · [Product icon filenames](android/app/src/main/assets/product-icons/icon-manifest.csv) · [Android setup](android/README.md)
+[README](Readme.md) · [Test the alpha](#test-the-alpha) · [Pilot checklist](#pilot-checklist) · [Test coverage](#test-coverage) · [Engineering handoff](#engineering-handoff)
 
 ## Test the alpha
 
-**[Download the Android 2.0 alpha04 ZIP](https://github.com/vyomantratech/moms-list/actions/runs/51573765320/artifacts/17762262867)** · [Matching Hostinger files](https://github.com/vyomantratech/moms-list/actions/runs/51573765320/artifacts/17762662076) · [Build and checks](https://github.com/vyomantratech/moms-list/actions/runs/51573765320)
+[**Download the Android ZIP**](https://github.com/vyomantratech/moms-list/actions/runs/51573765320/artifacts/17762262867) · [Emulator screenshots](https://github.com/vyomantratech/moms-list/actions/runs/51573765320/artifacts/17762803252) · [Matching Hostinger files](https://github.com/vyomantratech/moms-list/actions/runs/51573765320/artifacts/17762662076) · [Build results](https://github.com/vyomantratech/moms-list/actions/runs/51573765320)
 
-Sign in to GitHub to download the ZIP. Extract `app-debug.apk`. Use two test phones and separate accounts. Keep important local baskets backed up. A different debug signature can prevent an in-place update. Uninstalling erases local data.
+Use two phones, two test accounts and the same `app-debug.apk` from the ZIP. Sign in to GitHub to download it. If a different debug certificate prevents an update, save any important lists before removing an older build. Uninstalling clears local data.
 
-1. Open **Contacts** and choose a username on each phone. On the first, choose **Add a contact → Username or profile link**. On the second, accept the request. The QR code and profile link offer another way to request contact.
-2. Open a conversation, send a message and long-press it to reply, react or forward. Use **+** for photos. Tap the microphone, grant access and hold the record button. Slide left to cancel or up to lock. Release to send. Notes can be up to 45 seconds. Play it in the conversation, seek and change speed.
-3. Tap **+** to create a shared list for the other account. Alternatively join a household through **Contacts → Groups**. Add tomatoes, tap the pencil and choose **Record a voice note**. The same editor lets you remove the note.
-4. Keep both apps open and tap the phone icon in the shared basket. Select an accepted member. Answer on the other phone, then choose **Shopping list** on the call screen. Add milk on one phone and tick tomatoes on the other.
-5. Test locked-screen alerts separately with **Profile → Group notifications → Start live shopping**. This is a temporary session. Mobile OS restrictions and connectivity can delay it.
+### Two-phone walkthrough
 
-**Pilot limitations.** Audio is direct WebRTC with STUN. No paid relay or Firebase push is configured. Restrictive networks may prevent a call. Leave the apps open for initial call tests. A receiver with only an email or Google account can opt into verified email discovery. Phone matching needs a verified number. The picker processes a single contact detail. A match request sends its hash, which still requires privacy protection. The current limit is 15 minutes per participant per UTC day. The team can change it in the private server settings.
+Start with both apps open. Use a disposable list called **For dinner** so no existing household loses a shopping list.
+
+1. **Keep a list private.** On phone A, tap **+ → My lists**. Create **Private test** and add `2 kg rice`. Check that A shows rice with quantity 2 and unit kg. The list should stay off phone B.
+2. **Connect the accounts.** On each phone, choose a username in **Contacts**. On A, select **Add a contact → Username or profile link** and enter B’s username. On B, accept under **Contacts → Requests**. Both accounts should be able to start a chat. Check that B still cannot see A’s private list.
+3. **Start a shared list.** On A, tap **+**, choose B, enter **For dinner** and tap **Create and share**. Add tomatoes. On B, open **Lists → Received → For dinner** and add milk. Both phones should show two items after sync. A can find the list under **Sent**.
+4. **Check progress.** Tick tomatoes on A. Leave milk unchecked. Both phones should show **1/2**, with tomatoes under **Bought**.
+5. **Try voice and photos.** Send a short voice note and a photo from A in chat. On B, play, pause, seek and change speed inside the conversation. Open the photo, zoom in and close it.
+6. **Shop during a call.** On A, tap the phone icon in the shared list and choose B. Answer on B, tap **Shopping list** and add bread while talking. Check that both people hear each other and see the new item. Try mute and **Minimize**, then hang up.
+7. **Test a background alert.** On B, enable **Group notifications** in Profile and allow Android notifications. Sync the shared list, then tap **Start live shopping · 1 hr** in Profile and lock the screen. Add a new product on A. Record whether B gets an alert and how long it takes. Tap the alert to check the basket, then stop the live session.
+
+For a separate invite test, create a temporary group in **Contacts → Groups** and send B a new invitation. B should see a prompt before joining through the app link. Try the same link again to check one-use behaviour. See [invitation help](SHARE.md) if the browser opens.
+
+> [!WARNING]
+> **Finish trip** saves a copy on the phone that finishes the trip. It clears a shared basket for everyone after sync. Use only the disposable list for this check. Look for the saved copy in **Lists → Finished** or open the clock icon for History.
 
 ## What carries forward
 
-The starting point is Vyomantra’s **v0.4.3** Android app. We’re keeping the app ID `com.vyomantra.momslist`, the green and mint palette, dark mode, rotating welcome quotes, email and Google sign-in, profiles, shared baskets, one-use invites, notes, photos and trip history. The catalogue stays hidden until someone types. English and Tamil come first, followed by Hindi, Kannada, Telugu and Malayalam. Some labels and product names still need translation.
+The app keeps the original Android package, `com.vyomantra.momslist`, along with email and Google sign-in, shopping profiles, welcome quotes, notes, photos and trip history. The catalogue appears only as you type. The interface supports English, Tamil, Hindi, Kannada, Telugu and Malayalam. Some labels and product names still need translation.
 
 ## Alpha04 layout
 
 - **Chats** opens with your shopping name, the current list and its progress. The conversation list shows timestamps and unread indicators. People can shop privately without choosing a username.
-- **Lists** groups active, sent, received and locally finished lists. Add a new list with the centre **+**. To buy includes active shared lists, so the four counts need not add up. Check off an item to move it to Bought. Finish the trip to archive it on this phone.
+- **Lists** groups active, sent, received and locally finished lists. Add a new list with the centre **+**. Check off an item to move it to Bought. Finish the trip to archive it on this phone.
 - **Contacts** holds accepted contacts, requests, invitations, QR codes and household management. A local nickname changes how a contact appears on this phone only. Use Profile to manage discovery.
 - **Profile** shows your picture and cached shopping activity. Green and mint are the defaults. Choose Berry to try the founder’s colours and use Replay intro to see the welcome screen again.
 
 ## What we’re building
 
-The table describes the intended experience. The alpha is for testing and feedback. See the limits above before distributing it.
+The team can use these behaviours to evaluate the preview. The [test coverage](#test-coverage) section separates automated results from checks that still need physical phones.
 
 | Area | Experience |
 | --- | --- |
 | Shopping | Keep personal lists usable offline. Show changes to an open shared basket promptly. Merge edits to different products and preserve a recovery copy for conflicting changes. |
 | Chats | Private conversations and group chats with replies, reactions, forwarding, read receipts, typing indicators, pictures and links back to a shared list. |
 | People | Find a username, share a profile link or QR code, or opt into contact discovery. Review requests, block unwanted contact and report abuse. Keep unverified phone numbers out of discovery. |
-| Voice notes | Hold to record, slide to cancel or lock, then play at different speeds. Attach a message directly to a product or send it in chat. |
+| Voice notes | In chat, hold to record for up to 45 seconds. Slide left to cancel or up to lock. Play at 1×, 1.5× or 2×. To attach audio to a product, tap its pencil and choose **Record a voice note**. |
 | Calls | Call one accepted contact over the internet. Answer or decline, mute, change audio output, see missed calls and keep shopping with compact call controls. |
 | Motion | Rounded panels, circular progress, a central create button, tactile feedback and short transitions. Prioritise legibility, reduced motion and low-memory devices. |
 
 ## How lists and conversations fit together
 
-A conversation should take you back to the right household. A direct chat should never give someone silent access to a group. A stalled call should never prevent you from buying groceries. The first test is two people on separate phones adding and ticking different items at the same time.
+The centre **+** opens **New list for…**. Choosing **My lists** keeps the new list on this device. Choosing an accepted contact starts a separate shared list. A contact request alone grants no access to an existing household. To share an existing household basket, use **Contacts → Groups → Share invitation**.
+
+**To buy** includes active private and shared lists. **Sent** and **Received** are filters on shared lists, so adding all four counters will double-count some lists. **Finished** shows trips archived on this phone. A one-use copy link adds items to the recipient’s personal basket without joining them to the original group.
 
 ## Cost and privacy
 
 - Target **₹0 in additional service charges** for the prototype. Keep existing Supabase authentication and avoid paid SMS login. Calls use Wi-Fi or mobile data. No paid upgrades are authorised.
-- Apply a configurable per-person calling allowance. The team will decide the final limit after testing. Protect shopping access when a call reaches its limit.
-- Ask for microphone access when recording or calling. Calls are never recorded. Voice messages are intentionally saved for playback. Contact discovery must be optional.
-- Firebase push delivery requires team setup. Test with locked phones and real mobile data before claiming reliable background ringing. Direct voice connections can fail on restrictive networks without a relay.
+- Each participant has **15 minutes per UTC day** for internet calls. A call can use only the smaller remaining allowance of the two people. The final allowance is open for review.
+- Choose a permanent username only when you want to use chat. Use 3–24 letters, digits or underscores, starting with a letter. Long-press a contact and choose **Name on this phone** for a private nickname.
+- Contact discovery is optional. Matching sends a hash of one selected detail and requires a verified email address or phone number. Treat that hash as sensitive. The app does not upload the full address book.
+- The app asks for microphone access when recording or calling. It saves voice messages for playback and does not record calls.
+- Calls use direct WebRTC with STUN. Restrictive networks can prevent a connection. There is no relay or Firebase push in this build. For background ringing, start a live shopping session. Regular Android background checks can take 15 minutes or longer.
 - Keep private keys and server tokens out of the APK, repository and logs. Use test data during the pilot.
 
 ## Founder artwork
 
-Keep one placeholder basket per product until the artwork is ready. The [icon folder](android/app/src/main/assets/product-icons/) already has a [filename manifest](android/app/src/main/assets/product-icons/icon-manifest.csv) covering 4,024 products. Drop the matching artwork there, rebuild and check it in search and the shopping list. No code edit is needed for each icon.
+| Asset | Where to put it | What to check after rebuilding |
+| --- | --- | --- |
+| Illustrated momlist logo | [branding/](branding/) as `momlist.webp`, `image(20261224-104329).webp` or `momlist.png` | Launcher, welcome screen and sign-in. The current preview still uses the basket. |
+| Product artwork | [product-icons/](android/app/src/main/assets/product-icons/) using the exact [manifest filename](android/app/src/main/assets/product-icons/icon-manifest.csv) | Search suggestions, list previews and item rows. Missing images use the basket. |
+
+The manifest reserves 4,024 product filenames. Follow the [export instructions](android/app/src/main/assets/product-icons/README.md) for individual icons. The app logo and product icons are independent.
 
 ## Pilot checklist
 
-1. Verify existing login, offline lists, dark mode, group links, local history and search on a low-cost Android phone.
-2. With two accounts, test accepting and declining requests, group access, replies, forwarding, photos, voice notes, blocked contacts and account switching.
-3. Start a call between Wi-Fi and mobile data. Open the same basket, edit different items, check mute and Bluetooth, lock the phone, hang up and check the call log.
-4. Test a declined call, a missed call, an expired invite, poor connectivity and an exhausted allowance. Verify the microphone is released.
-5. Pilot with 10–20 families before a wider release. Review usage, translations, privacy disclosures, signing and support with the team.
+- [ ] Run the two-phone walkthrough on a low-cost Android phone and a second device. Check email and Google sign-in, offline edits, restart, dark mode and account switching.
+- [ ] Repeat the call across Wi-Fi and mobile data. Check the earpiece, speaker, Bluetooth, lock screen and microphone release after hang-up.
+- [ ] Test declined and missed calls, exhausted allowance, blocked contacts and expired invitations. Check that a stalled call leaves shopping available.
+- [ ] Verify the deployed invitation link with the correct signing certificate. Test both joining a household and importing a separate copy.
+- [ ] Review artwork, translations, privacy disclosures, media retention, usage and support before inviting 10–20 families to a wider pilot.
+
+When reporting a defect, include the build, Android version, device, network, app state, steps, expected behaviour and actual result. Remove real messages, email addresses, invitation codes and account details from screenshots.
 
 Group calls, video, budget tracking and paid infrastructure are deferred.
 
-**Project lead** · Roobin S. · Head of Project Management, Vyomantra Technologies
-
 ## Test coverage
 
-Alpha04 passed the Android 11 and Android 15 emulator checks. [See the phone screenshots](https://github.com/vyomantratech/moms-list/actions/runs/51573765320/artifacts/17762803252). The Android 11 checks start with a synthetic household, exercise inbox filtering, conversation navigation, contacts, the new-list sheet, received lists, a photo note, shopping, Profile, palette switching and Tamil persistence. Android 15 checks the inline voice control, named list isolation, quantity parsing, contact links, local WebRTC negotiation and product alerts during an active background session.
+| Check | Result | Scope |
+| --- | --- | --- |
+| [Android 11 emulator](https://github.com/vyomantratech/moms-list/actions/runs/51573765320) | Passed | Synthetic inbox, filters, conversations, contacts, new-list sheet, received lists, photo notes, shopping, themes and Tamil persistence |
+| Android 15 emulator | Passed | Inline voice controls, isolated private lists, quantity parsing, contact links, local WebRTC negotiation and product alerts during a live session |
+| [Database checks](supabase/tests/) | Passed in rollback tests | Contact consent, member access, list boundaries, replies, reactions, unread state, private media, blocking and daily call limits |
+| Live invitation domain | Unverified | The local handoff passed. The build runner received HTTP 403 from Hostinger. Check the [deployed files and signing certificate](android/hostinger/README.md) on a device. |
+| Two physical phones | Pending | Two-way audio quality, Bluetooth routing, real background delivery and cross-network syncing |
 
-The [build and emulator run](https://github.com/vyomantratech/moms-list/actions/runs/51573765320) includes basket merge tests, synthetic Android shopping flows and a local audio-only WebRTC offer/answer exchange. The database checks cover contact consent, member access, message replies, reactions, unread state, private media, blocking and daily call limits. None of these tests establish two-way sound quality or background delivery on real phones.
-
-Web requests from the build runner received HTTP 403 at the Hostinger site. The tested local handoff script and JSON are packaged together for the alpha04 signing certificate. A previous certificate is insufficient for this build. Keep any other required fingerprints when updating the site's association file.
+The [tested app source](https://github.com/vyomantratech/moms-list/tree/a9833303ef237b937011d8dc8dfb92a2c949fa1a) and [preview artifacts](https://github.com/vyomantratech/moms-list/actions/runs/51573765320) belong together. If you use a later build, take its Hostinger package from the same run. Preserve other required certificate fingerprints.
 
 ## Engineering handoff
 
-Use the [Android project](android/) with Java 17, Android SDK 35 and Gradle 8.11.1. The 2.0 instructions here supersede the earlier 0.4.x setup notes. Apply every [database migration](supabase/migrations/) in filename order on a fresh test project. The existing Vyomantra project has the household, family, inbox and list dashboard migrations applied. Do not run the household setup a second time. Set the publishable key through `MOMS_SUPABASE_KEY`. For a different project update the base URL in [Cloud.java](android/app/src/main/java/com/vyomantra/momslist/Cloud.java) and the CI provider check as well.
+1. Open the [Android project](android/) with Java 17, Android SDK 35 and Gradle 8.11.1. See [Android setup](android/README.md) for sign-in callbacks.
+2. Set the publishable key through `MOMS_SUPABASE_KEY`. For a different Supabase project, update the base URL in [Cloud.java](android/app/src/main/java/com/vyomantra/momslist/Cloud.java) and the [provider check](.github/workflows/moms-debug.yml).
+3. On a fresh test project, apply the [database migrations](supabase/migrations/) in filename order. The existing Vyomantra project already has the household, family, inbox and list dashboard migrations. Do not repeat the household setup.
+4. Run `gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest` from the Android directory. Use a disposable Supabase-compatible database for the [rollback SQL checks](supabase/tests/).
+
+### Data and access
 
 - The private inbox function accepts `lists` to return membership-scoped summaries and `new_list` for a fresh shared room between accepted contacts. [Rollback tests](supabase/tests/lists.sql) check access boundaries, list counts, timestamps and note exclusion.
 - The Android client uses native Java views, WebRTC audio, ZXing QR codes and an OkHttp WebSocket. The private channel carries refresh events. The app retrieves protected content through authenticated SQL functions. The nine-second fallback is still available.
@@ -92,4 +117,5 @@ Use the [Android project](android/) with Java 17, Android SDK 35 and Gradle 8.11
 - The conversation view loads 40 messages at a time. Text, media, reports and call metadata live on Supabase. This pilot has no end-to-end encrypted chat or automatic media retention policy. Use non-sensitive data and review retention, abuse handling and storage before wider release.
 - Calling is internet only. Both participants consume the daily allowance. The server uses the smaller remaining allowance and expires unanswered offers after 30 seconds. The first pilot uses 900 seconds per UTC day in `ml_private.call_settings`. The app does not provision paid services.
 - Reports are stored for manual review. Blocking ends direct contact. It does not remove either member from an existing household.
-- Run `gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest` from the Android directory. The [rollback SQL checks](supabase/tests/) require a disposable Supabase-compatible test database. Never put test user data or service credentials in the public repository.
+
+**Project lead** · Roobin S. · Head of Project Management, Vyomantra Technologies
