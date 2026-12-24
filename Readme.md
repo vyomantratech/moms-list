@@ -6,7 +6,7 @@
 
 <p align="center">
   <em>Never forget what Mom said.</em><br>
-  Android 6.0+ · v2.0.0-alpha01 · Vyomantra Technologies
+  Android 6.0+ · v2.0.0-alpha02 · Vyomantra Technologies
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@ Mom’s List is a shared shopping list for Indian households. Add milk from home
 
 ## Try Mom’s List 2.0
 
-**[Download the Android 2.0 alpha ZIP](https://github.com/vyomantratech/moms-list/actions/runs/51543686098/artifacts/17751145118)** · [Matching Hostinger files](https://github.com/vyomantratech/moms-list/actions/runs/51543686098/artifacts/17749434555) · [Build and checks](https://github.com/vyomantratech/moms-list/actions/runs/51543686098)
+**Hold off on alpha01.** An Android 15 audio test failed. [Watch the replacement build](https://github.com/vyomantratech/moms-list/actions/workflows/moms-debug.yml).
 
 **[Read the 2.0 product brief and two-phone guide](Moms-List-2.0.md)** for the roadmap, founder artwork and ₹0 pilot limits.
 

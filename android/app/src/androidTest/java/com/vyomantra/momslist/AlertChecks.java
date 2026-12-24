@@ -201,7 +201,10 @@ public final class AlertChecks extends Instrumentation {
                         public void failed(String error){result[0]=error;ready.countDown();}
                         public void connected(){}
                         public void description(String answer){
-                            pair[0].answer(answer);result[0]=answer.contains("m=audio")?"OK":"Missing audio";ready.countDown();
+                            pair[0].answer(answer,()->{
+                                result[0]=answer.contains("m=audio")?"OK":"Missing audio";
+                                ready.countDown();
+                            });
                         }
                     });
                     pair[1].start(target,offer);

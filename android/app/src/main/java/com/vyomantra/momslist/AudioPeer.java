@@ -8,7 +8,10 @@ import java.util.*;
 /** Audio only. No signalling endpoints or untrusted remote scripts in a WebView. */
 final class AudioPeer implements PeerConnection.Observer {
     interface Listener {void description(String sdp);void failed(String message);void connected();}
-    private static PeerConnectionFactory factory;
+    private static boolean initialized;
+    private PeerConnectionFactory factory;
+    private boolean audioStarted;
+    private Runnable answerApplied;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final Listener events;
     private PeerConnection peer;
@@ -18,23 +21,32 @@ final class AudioPeer implements PeerConnection.Observer {
     AudioPeer(Listener cb){events=cb;}
     void start(Context context,String offer){
         try{
-            if(factory==null){
+            if(!initialized){
                 PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context.getApplicationContext()).createInitializationOptions());
-                factory=PeerConnectionFactory.builder().createPeerConnectionFactory();
+                initialized=true;
             }
+            // Each call owns one audio engine. Defer device I/O until ICE actually connects.
+            org.webrtc.audio.JavaAudioDeviceModule device=org.webrtc.audio.JavaAudioDeviceModule
+                .builder(context.getApplicationContext()).setUseHardwareAcousticEchoCanceler(false)
+                .setUseHardwareNoiseSuppressor(false).createAudioDeviceModule();
+            try{factory=PeerConnectionFactory.builder().setAudioDeviceModule(device).createPeerConnectionFactory();}
+            finally{device.release();}
             List<PeerConnection.IceServer> servers=Collections.singletonList(
                 PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer());
             PeerConnection.RTCConfiguration config=new PeerConnection.RTCConfiguration(servers);
             config.sdpSemantics=PeerConnection.SdpSemantics.UNIFIED_PLAN;
             peer=factory.createPeerConnection(config,this);
             if(peer==null)throw new IllegalStateException();
+            peer.setAudioRecording(false);peer.setAudioPlayout(false);
             source=factory.createAudioSource(new MediaConstraints());
-            track=factory.createAudioTrack("mlAudio",source);
+            track=factory.createAudioTrack("voice-"+java.util.UUID.randomUUID(),source);
             peer.addTrack(track,Collections.singletonList("voice"));
             if(offer==null)create(true);else peer.setRemoteDescription(new Step(1),new SessionDescription(SessionDescription.Type.OFFER,offer));
         }catch(RuntimeException|LinkageError e){fail();}
     }
-    void answer(String sdp){
+    void answer(String sdp){answer(sdp,null);}
+    void answer(String sdp,Runnable afterSet){
+        answerApplied=afterSet;
         if(peer!=null&&!closed)peer.setRemoteDescription(new Step(3),new SessionDescription(SessionDescription.Type.ANSWER,sdp));
     }
     void mute(boolean muted){if(track!=null)track.setEnabled(!muted);}
@@ -52,6 +64,7 @@ final class AudioPeer implements PeerConnection.Observer {
         public void onSetSuccess(){main.post(()->{
             if(closed)return;
             if(step==1)create(false);
+            if(step==3&&answerApplied!=null){answerApplied.run();answerApplied=null;}
             if(step==2)main.postDelayed(AudioPeer.this::send,5000);
         });}
     }
@@ -68,7 +81,12 @@ final class AudioPeer implements PeerConnection.Observer {
     public void onIceConnectionChange(PeerConnection.IceConnectionState s){
         if(s==PeerConnection.IceConnectionState.FAILED)fail();
         if(s==PeerConnection.IceConnectionState.CONNECTED||s==PeerConnection.IceConnectionState.COMPLETED)
-            main.post(()->{if(!closed)events.connected();});
+            main.post(()->{
+                if(closed||audioStarted)return;
+                audioStarted=true;
+                peer.setAudioPlayout(true);peer.setAudioRecording(true);
+                events.connected();
+            });
     }
     public void onSignalingChange(PeerConnection.SignalingState state){}
     public void onIceConnectionReceivingChange(boolean receiving){}
@@ -81,8 +99,12 @@ final class AudioPeer implements PeerConnection.Observer {
     public void onAddTrack(RtpReceiver receiver,MediaStream[] streams){}
     void close(){
         closed=true;main.removeCallbacksAndMessages(null);
-        if(peer!=null){peer.close();peer.dispose();peer=null;}
+        if(peer!=null){
+            if(audioStarted){peer.setAudioRecording(false);peer.setAudioPlayout(false);}
+            peer.dispose();peer=null;
+        }
         if(track!=null){track.dispose();track=null;}
         if(source!=null){source.dispose();source=null;}
+        if(factory!=null){factory.dispose();factory=null;}
     }
 }

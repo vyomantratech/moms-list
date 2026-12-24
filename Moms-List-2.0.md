@@ -10,7 +10,7 @@ That’s the experience we’re building.
 
 ## Test the alpha
 
-**[Download the Android 2.0 alpha ZIP](https://github.com/vyomantratech/moms-list/actions/runs/51543686098/artifacts/17751145118)** · [Matching Hostinger files](https://github.com/vyomantratech/moms-list/actions/runs/51543686098/artifacts/17749434555) · [Build and checks](https://github.com/vyomantratech/moms-list/actions/runs/51543686098)
+**Hold off on alpha01.** An Android 15 audio test failed. [Watch the replacement build](https://github.com/vyomantratech/moms-list/actions/workflows/moms-debug.yml).
 
 Sign in to GitHub to download the ZIP. Extract `app-debug.apk`. Use two test phones and separate accounts. Keep important local baskets backed up. A different debug signature can prevent an in-place update. Uninstalling erases local data.
 

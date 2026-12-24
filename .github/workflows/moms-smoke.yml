@@ -305,3 +305,4 @@ jobs:
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           timeout 15 adb logcat -b crash -d -t 90
+          adb logcat -d -s org.webrtc.Logging:E libjingle:E WebRtcAudioRecord:E AndroidRuntime:E | tail -n 65
