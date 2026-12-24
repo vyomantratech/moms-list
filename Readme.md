@@ -6,7 +6,7 @@
 
 <p align="center">
   <em>Never forget what Mom said.</em><br>
-  Android 6.0+ · v0.4.3-preview · Vyomantra Technologies
+  Android 6.0+ · v2.0.0-alpha01 · Vyomantra Technologies
 </p>
 
 <p align="center">
@@ -18,21 +18,19 @@
 
 Mom’s List is a shared shopping list for Indian households. Add milk from home while a flatmate is at the shop, attach a photo of the right packet, and see who picked it up when the basket syncs.
 
-## Next release
+## Try Mom’s List 2.0
 
-**[Read the Mom’s List 2.0 product brief](Moms-List-2.0.md)** · Shared baskets during calls, voice notes on products, family chat and the ₹0 pilot plan.
+**[Download the Android 2.0 alpha ZIP](https://github.com/vyomantratech/moms-list/actions/runs/51543686098/artifacts/17751145118)** · [Matching Hostinger files](https://github.com/vyomantratech/moms-list/actions/runs/51543686098/artifacts/17749434555) · [Build and checks](https://github.com/vyomantratech/moms-list/actions/runs/51543686098)
 
-## Try the Android preview
+**[Read the 2.0 product brief and two-phone guide](Moms-List-2.0.md)** for the roadmap, founder artwork and ₹0 pilot limits.
 
-**[Download the preview APK ZIP](https://github.com/vyomantratech/moms-list/actions/runs/51388800499/artifacts/17684804938)** · [Preview build](https://github.com/vyomantratech/moms-list/actions/runs/51388800499) · [App Link verification](https://github.com/vyomantratech/moms-list/actions/runs/51517769324)
-
-1. Sign in to GitHub, download the ZIP and extract `app-debug.apk`. Install it on two Android phones to try a shared basket.
-2. Sign in with different test accounts using email and password or Google. The first sign-in needs internet access.
-3. On one phone, choose **Groups → New group**. Return to **Groups**, tap **Share invitation** under the new group and send the link privately through WhatsApp.
-4. On the second phone, tap the link and choose **Accept**. If a browser opens, tap **Open Mom’s List**. Add an item on one phone and mark it picked on the other.
+1. Sign into GitHub and extract `app-debug.apk` from the ZIP. Use test data. Debug signing keys may differ across builds. Uninstalling clears local baskets and history.
+2. Create a username in **Chats** on each phone. Find the other username or scan their QR. Have them accept your contact request.
+3. In **Groups**, join the same household with a private one-use invite. The group conversation opens from the chat icon in that basket.
+4. Record a voice note on a product. Call an accepted contact from the shared basket and keep shopping. Test with both apps open first.
 
 > [!IMPORTANT]
-> **Use the linked APK for invite testing.** Its signing certificate matched `momslist.vyomantratech.com` on 24 December 2026. Other builds of the same version can have different signatures. If the download expires, [pair a fresh build with its Hostinger files](android/hostinger/README.md). Back up important lists before uninstalling because local data will be erased.
+> Direct audio can fail on restricted networks. Background ringing requires the user-started live shopping session. Firebase push and a relay are not configured. App Links depend on the installed signature and the matching Hostinger package. See the [hosting guide](android/hostinger/README.md). If the browser opens instead, use the original link in Groups or enter the username under Chats.
 
 ## Choose how to share
 
@@ -51,15 +49,15 @@ Group invitations and list links work **once within 48 hours**. Anyone with the 
 - **Finish trip** saves a copy in **History** on your phone and clears the active basket. For a group, this also clears the list on other members’ phones when they sync.
 - **Profile** lets you edit your shopping name and photo, switch themes and choose English, Tamil, Hindi, Kannada, Telugu or Malayalam. The full catalogue and some settings are in English.
 
-After signing in, you can edit your personal basket and previously synced group baskets offline. Reopen the group when connected to upload pending changes. If another member saved first, the app keeps the server version and puts your unsynced copy in **History** for recovery.
+After signing in, you can edit your personal basket and previously synced group baskets offline. Reopen the group when connected to upload pending changes. Independent edits to different products merge using stable item IDs. When a conflict cannot be resolved safely, the app puts your copy in **History** for recovery.
 
 ### Group notifications
 
-Turn on **Profile → Group notifications** and allow Android notifications. This preview polls Supabase. Firebase Cloud Messaging is under consideration for a future release.
+Turn on **Profile → Group notifications** and allow Android notifications. Private Supabase Realtime events prompt a refresh. Polling remains available when the socket disconnects. Firebase Cloud Messaging is pending team setup.
 
 | Phone state | When the app checks for changes |
 | --- | --- |
-| App open | About every 9 seconds |
+| App open | On a private update, with a fallback check about every 9 seconds |
 | **Start live shopping · 1 hr** enabled | About every 9 seconds for up to an hour, including in the background. Tap **Stop** to end it early. |
 | Regular background use | About every 15 minutes or longer, depending on connectivity and Android power settings |
 
@@ -75,19 +73,19 @@ The Android app (`com.vyomantra.momslist`) uses Java 17 and native Android views
 
 ```sh
 cd android
-gradle :app:assembleDebug :app:assembleDebugAndroidTest
+gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
 ```
 
 Find the APK at `android/app/build/outputs/apk/debug/app-debug.apk` from the repository root.
 
-The [Android 11 and 15 checks](https://github.com/vyomantratech/moms-list/actions/runs/51524745167) use emulators and disposable test data. Before a Play release, test invitations, offline edits and background alerts on two phones. Replace the test fingerprint on Hostinger with the Play app signing fingerprint.
+The [Android 11 and 15 checks](https://github.com/vyomantratech/moms-list/actions/runs/51543686098) use emulators and disposable test data. Before a Play release, test invitations, offline edits and background alerts on two phones. Replace the test fingerprint on Hostinger with the Play app signing fingerprint.
 
 ## Project guide
 
 | Task | Where to start |
 | --- | --- |
-| Set up sign-in, sync and local testing | [Android guide](android/README.md) · [Java source](android/app/src/main/java/com/vyomantra/momslist/) |
-| Configure a fresh Supabase project | [Household migration](supabase/migrations/202612220001_households.sql) · [Database tests](supabase/tests/) |
+| Set up sign-in, sync and local testing | [2.0 setup](Moms-List-2.0.md#engineering-handoff) · [Java source](android/app/src/main/java/com/vyomantra/momslist/) |
+| Configure a fresh Supabase project | [Migrations in timestamp order](supabase/migrations/) · [Database tests](supabase/tests/) |
 | Add product artwork | [Icon instructions](android/app/src/main/assets/product-icons/README.md) · [Product filenames](android/app/src/main/assets/product-icons/icon-manifest.csv) |
 | Verify invite links or switch to Play signing | [Hostinger and Play guide](android/hostinger/README.md) · [Verification workflow](.github/workflows/verify-preview-links.yml) |
 | Explore the original concept | [Web prototype](index.html) · [Original project plan](https://github.com/vyomantratech/moms-list/blob/3c65b0179c1962567cb182050182d3a69a86a2d6/Readme.md?plain=1#L35) |

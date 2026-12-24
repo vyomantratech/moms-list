@@ -35,6 +35,12 @@ begin
  perform public.family(jsonb_build_object('op','react','post',mid,'thread',t,'body','👍'));
  perform public.family(jsonb_build_object('op','typing','thread',t));
  perform public.family(jsonb_build_object('op','send','thread',t,'body','OK','reply',mid));
+ v:=public.family(jsonb_build_object('op','feed','thread',t));
+ if v#>>'{posts,0,reactions}' is distinct from '👍' or v#>>'{posts,1,reply}' is distinct from 'பால்' then raise exception 'Reply/react missing'; end if;
+ perform public.family(jsonb_build_object('op','send','thread',t,'kind','voice','media',repeat('Y',100),'body','Voice note'));
+ v:=public.family(jsonb_build_object('op','feed','thread',t));
+ if v#>>'{posts,2,hasMedia}' is distinct from 'true' or v#>'{posts,2}' ? 'media' then raise exception 'Media should load on demand';end if;
+ mid:=(v#>>'{posts,2,id}')::bigint;
  v:=public.family(jsonb_build_object('op','dial','thread',t,'sdp',repeat('x',32),'basket',g));
  if v->>'basket' is distinct from '' then raise exception 'Leaked basket'; end if;
  c:=(v->>'id')::uuid;
@@ -43,8 +49,12 @@ begin
  begin
   perform public.family(jsonb_build_object('op','feed','thread',t)); raise exception 'Leaked thread';
  exception when others then if sqlerrm<>'Members only' then raise; end if; end;
+ begin
+  perform public.family(jsonb_build_object('op','media','thread',t,'post',mid)); raise exception 'Leaked voice note';
+ exception when others then if sqlerrm<>'Members only' then raise;end if;end;
  if public.family('{"op":"ring"}') ? 'id' then raise exception 'Leaked call'; end if;
  perform set_config('request.jwt.claim.sub',a::text,true);
+ if public.family(jsonb_build_object('op','media','thread',t,'post',mid))->>'media' is distinct from repeat('Y',100) then raise exception 'Attachment missing';end if;
  v:=public.family(jsonb_build_object('op','answer','call',c,'sdp',repeat('y',32)));
  if v->>'active' is distinct from 'true' then raise exception 'Answer failed'; end if;
  perform public.family(jsonb_build_object('op','hangup','call',c));
@@ -55,6 +65,7 @@ begin
  begin
   perform public.family(jsonb_build_object('op','dial','thread',t,'sdp',repeat('x',32)));raise exception 'Quota bypass';
  exception when others then if sqlerrm<>'Daily calling allowance reached' then raise;end if;end;
+ if has_function_privilege('anon','public.family(jsonb)','execute') or has_table_privilege('authenticated','ml_private.posts','select') then raise exception 'Access too broad';end if;
  perform public.family(jsonb_build_object('op','block','user',b));
  perform set_config('request.jwt.claim.sub',b::text,true);
  begin

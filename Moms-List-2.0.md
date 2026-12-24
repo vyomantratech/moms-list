@@ -8,13 +8,27 @@ That’s the experience we’re building.
 
 [Android builds](https://github.com/vyomantratech/moms-list/actions/workflows/moms-debug.yml) · [Product icon filenames](android/app/src/main/assets/product-icons/icon-manifest.csv) · [Android setup](android/README.md)
 
+## Test the alpha
+
+**[Download the Android 2.0 alpha ZIP](https://github.com/vyomantratech/moms-list/actions/runs/51543686098/artifacts/17751145118)** · [Matching Hostinger files](https://github.com/vyomantratech/moms-list/actions/runs/51543686098/artifacts/17749434555) · [Build and checks](https://github.com/vyomantratech/moms-list/actions/runs/51543686098)
+
+Sign in to GitHub to download the ZIP. Extract `app-debug.apk`. Use two test phones and separate accounts. Keep important local baskets backed up. A different debug signature can prevent an in-place update. Uninstalling erases local data.
+
+1. Open **Chats** and choose a username on each phone. On the first, choose **Add people → Find username or profile link**. On the second, accept the request. The QR code and profile link offer another way to request contact.
+2. Open a conversation, send a message and long-press it to reply, react or forward. Use **+** for photos. Tap the microphone, grant access and hold the record button. Slide left to cancel or up to lock. Release to send. Notes can be up to 45 seconds. Tap to play or change speed.
+3. Join the same household through **Groups**. Add tomatoes and tap the mic beside them to save instructions. Edit the product to remove a voice note.
+4. Keep both apps open and tap the phone icon in the shared basket. Select an accepted member. Answer on the other phone, then tap the basket in the call bar. Add milk on one phone and tick tomatoes on the other.
+5. Test locked-screen alerts separately with **Profile → Group notifications → Start live shopping**. This is a temporary session. Mobile OS restrictions and connectivity can delay it.
+
+**Pilot limitations.** Audio is direct WebRTC with STUN. No paid relay or Firebase push is configured. Restrictive networks may prevent a call. Leave the apps open for initial call tests. A receiver with only an email or Google account can opt into verified email discovery. Phone matching needs a verified number. The picker processes a single contact detail. A match request sends its hash, which still requires privacy protection. The current limit is 15 minutes per participant per UTC day. The team can change it in the private server settings.
+
 ## What carries forward
 
 The starting point is Vyomantra’s **v0.4.3** Android app. We’re keeping the app ID `com.vyomantra.momslist`, the green and mint palette, dark mode, rotating welcome quotes, email and Google sign-in, profiles, shared baskets, one-use invites, notes, photos and trip history. The catalogue stays hidden until someone types. English and Tamil come first, followed by Hindi, Kannada, Telugu and Malayalam. Some labels and product names still need translation.
 
 ## What we’re building
 
-These are the agreed prototype goals. This list does not certify a shipped build.
+The table describes the intended experience. The alpha is for testing and feedback. See the limits above before distributing it.
 
 | Area | Experience |
 | --- | --- |
@@ -52,3 +66,14 @@ Keep one placeholder basket per product until the artwork is ready. The [icon fo
 Group calls, video, budget tracking and paid infrastructure are deferred.
 
 **Project lead** · Roobin S. · Head of Project Management, Vyomantra Technologies
+
+## Engineering handoff
+
+Use the [Android project](android/) with Java 17, Android SDK 35 and Gradle 8.11.1. The 2.0 instructions here supersede the earlier 0.4.x setup notes. Apply every [database migration](supabase/migrations/) in filename order on a fresh test project. For the existing Vyomantra project the two new migrations are already applied. Do not run the household setup a second time. Set the publishable key through `MOMS_SUPABASE_KEY`. For a different project update the base URL in [Cloud.java](android/app/src/main/java/com/vyomantra/momslist/Cloud.java) and the CI provider check as well.
+
+- The Android client uses native Java views, WebRTC audio, ZXing QR codes and an OkHttp WebSocket. The private channel carries refresh events. The app retrieves protected content through authenticated SQL functions. The nine-second fallback is still available.
+- Stable product IDs and an optional AAC voice payload follow the original eight fields in each basket row. Use the same app generation on both phones. A 0.4.x edit can drop fields it does not recognise. Each basket accepts up to 600 entries and approximately 2.2 MB, including photos and audio. An independent copy can include those attachments.
+- The conversation view loads 40 messages at a time. Text, media, reports and call metadata live on Supabase. This pilot has no end-to-end encrypted chat or automatic media retention policy. Use non-sensitive data and review retention, abuse handling and storage before wider release.
+- Calling is internet only. Both participants consume the daily allowance. The server uses the smaller remaining allowance and expires unanswered offers after 30 seconds. The first pilot uses 900 seconds per UTC day in `ml_private.call_settings`. The database has no automatic paid plan upgrade in this code.
+- Reports are stored for manual review. Blocking ends direct contact. It does not remove either member from an existing household.
+- Run `gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest` from the Android directory. The [rollback SQL checks](supabase/tests/) require a disposable Supabase-compatible test database. Never put test user data or service credentials in the public repository.
