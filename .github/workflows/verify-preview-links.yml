@@ -59,7 +59,8 @@ jobs:
           params = {"source.web.site":site,"relation":"delegate_permission/common.handle_all_urls",
                     "target.android_app.package_name":app,"target.android_app.certificate.sha256_fingerprint":sha}
           dal = "https://digitalassetlinks.googleapis.com/v1/assetlinks:check?"+urllib.parse.urlencode(params)
-          urls = {path:site+path,"/join/":site+"/join/","Google verification":dal,"/":site+"/"}
+          urls = {path:site+path,"/join/":site+"/join/","Google verification":dal,"/":site+"/",
+                  "/terms":site+"/terms","/privacy":site+"/privacy"}
           with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
               results = dict(zip(urls, pool.map(lambda k:fetch(urls[k],k),urls)))
           mime, raw = results[path]
@@ -82,6 +83,59 @@ jobs:
           kind, page=results["/join/"]
           same=page.strip()==Path("expected/join/index.html").read_bytes().strip()
           print("Original join HTML matches",same)
+          import re, difflib
+          from collections import Counter
+          from html.parser import HTMLParser
+          expected=Path("expected/join/index.html").read_text().strip()
+          actual=page.decode("utf8", errors="replace").strip()
+          class Features(HTMLParser):
+              def __init__(self,html):
+                  super().__init__()
+                  self.tags=Counter()
+                  self.scripts=[]
+                  self.csp=[]
+                  self.urls=[]
+                  self.in_script=False
+                  self.feed(html)
+              def handle_starttag(self,tag,attrs):
+                  a=dict(attrs)
+                  self.tags[tag]+=1
+                  if tag=="script":
+                      self.in_script=True
+                  if tag=="meta" and str(a.get("http-equiv")).lower()=="content-security-policy":
+                      self.csp.append(a.get("content"))
+                  for k in ("src","href","action"):
+                      if a.get(k):
+                          try:
+                              v=urllib.parse.urlsplit(a[k])
+                              self.urls.append((tag,k,v.hostname or "local"))
+                          except ValueError:
+                              self.urls.append((tag,k,"invalid"))
+              def handle_data(self,data):
+                  if self.in_script and data.strip():
+                      self.scripts.append(data.strip())
+              def handle_endtag(self,tag):
+                  if tag=="script":
+                      self.in_script=False
+          old,new=Features(expected),Features(actual)
+          print("Landing normalized markup identical", expected==actual)
+          print("Landing new tags",dict(new.tags-old.tags),"removed",dict(old.tags-new.tags))
+          print("Landing additional resource origins",list((Counter(new.urls)-Counter(old.urls)).elements())[:8])
+          print("Landing CSP unchanged",old.csp==new.csp)
+          print("Landing original script present",all(x in new.scripts for x in old.scripts),
+                "extra inline scripts",sum(x not in old.scripts for x in new.scripts))
+          for i,s in enumerate(new.scripts):
+              if s not in old.scripts:
+                  print("Landing changed script",i,len(s),"references", [k for k in (
+                    "location","hash","document.URL","analytics","cloudflare","beacon","cookie","fetch(","clipboard","Hostinger","XMLHttpRequest","pagespeed"
+                  ) if k.lower() in s.lower()])
+          if len(actual)<20000 and not same:
+              def parts(s):
+                  return [x.strip() for x in s.replace("><",">\n<").splitlines() if x.strip()]
+              original,remote=parts(expected),parts(actual)
+              for op,i,j,a,b in difflib.SequenceMatcher(None,original,remote).get_opcodes()[:40]:
+                  if op!="equal":
+                      print("Landing change",op,"at packaged line",i+1,"original/served line counts",j-i,b-a)
           button=False
           with tempfile.TemporaryDirectory() as profile:
               try:
