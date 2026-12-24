@@ -6,7 +6,7 @@
 
 <p align="center">
   <em>Never forget what Mom said.</em><br>
-  Android 6.0+ · v2.0.0-alpha02 · Vyomantra Technologies
+  Android 6.0+ · v2.0.0-alpha03 · Vyomantra Technologies
 </p>
 
 <p align="center">
@@ -20,7 +20,9 @@ Mom’s List is a shared shopping list for Indian households. Add milk from home
 
 ## Try Mom’s List 2.0
 
-**Hold off on alpha01.** An Android 15 audio test failed. [Watch the replacement build](https://github.com/vyomantratech/moms-list/actions/workflows/moms-debug.yml).
+Use **alpha03** for this test. It supersedes all earlier 2.0 builds.
+
+**[Download the Android 2.0 alpha03 ZIP](https://github.com/vyomantratech/moms-list/actions/runs/51545050101/artifacts/17750997292)** · [Matching Hostinger files](https://github.com/vyomantratech/moms-list/actions/runs/51545050101/artifacts/17751860033) · [Phone screenshots](https://github.com/vyomantratech/moms-list/actions/runs/51545050101/artifacts/17751476508) · [Build and checks](https://github.com/vyomantratech/moms-list/actions/runs/51545050101)
 
 **[Read the 2.0 product brief and two-phone guide](Moms-List-2.0.md)** for the roadmap, founder artwork and ₹0 pilot limits.
 
@@ -78,7 +80,7 @@ gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
 
 Find the APK at `android/app/build/outputs/apk/debug/app-debug.apk` from the repository root.
 
-The [Android 11 and 15 checks](https://github.com/vyomantratech/moms-list/actions/runs/51543686098) use emulators and disposable test data. Before a Play release, test invitations, offline edits and background alerts on two phones. Replace the test fingerprint on Hostinger with the Play app signing fingerprint.
+The [Android 11 and 15 checks](https://github.com/vyomantratech/moms-list/actions/runs/51545050101) use emulators and disposable test data. Before a Play release, test invitations, offline edits and background alerts on two phones. Replace the test fingerprint on Hostinger with the Play app signing fingerprint.
 
 ## Project guide
 

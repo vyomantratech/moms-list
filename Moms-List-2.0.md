@@ -10,7 +10,7 @@ That’s the experience we’re building.
 
 ## Test the alpha
 
-**Hold off on alpha01.** An Android 15 audio test failed. [Watch the replacement build](https://github.com/vyomantratech/moms-list/actions/workflows/moms-debug.yml).
+**[Download the Android 2.0 alpha03 ZIP](https://github.com/vyomantratech/moms-list/actions/runs/51545050101/artifacts/17750997292)** · [Matching Hostinger files](https://github.com/vyomantratech/moms-list/actions/runs/51545050101/artifacts/17751860033) · [Build and checks](https://github.com/vyomantratech/moms-list/actions/runs/51545050101)
 
 Sign in to GitHub to download the ZIP. Extract `app-debug.apk`. Use two test phones and separate accounts. Keep important local baskets backed up. A different debug signature can prevent an in-place update. Uninstalling erases local data.
 
@@ -67,6 +67,14 @@ Group calls, video, budget tracking and paid infrastructure are deferred.
 
 **Project lead** · Roobin S. · Head of Project Management, Vyomantra Technologies
 
+## Test coverage
+
+Alpha03 passed the Android 11 and 15 emulator jobs. The first Android 11 run could not locate Sign in. A repeat on the same build passed registration validation, the reset screen, offline shopping, photo notes, profile editing, themes and Tamil persistence. [See the phone screenshots](https://github.com/vyomantratech/moms-list/actions/runs/51545050101/artifacts/17751476508). The Android 15 run checked contact links, a Tamil chat and voice bubble, restored voice data, WebRTC negotiation and background list notifications. Use alpha03 instead of the earlier builds that failed the audio test.
+
+The [build and emulator run](https://github.com/vyomantratech/moms-list/actions/runs/51545050101) includes basket merge tests, synthetic Android shopping flows and a local audio-only WebRTC offer/answer exchange. The database checks cover contact consent, member access, message replies, reactions, unread state, private media, blocking and daily call limits. None of these tests establish two-way sound quality or background delivery on real phones.
+
+Web requests from the build runner received HTTP 403 at the Hostinger site. The tested local handoff script and JSON are packaged together for the alpha03 signing certificate. A previous certificate is insufficient for this build. Keep any other required fingerprints when updating the site's association file.
+
 ## Engineering handoff
 
 Use the [Android project](android/) with Java 17, Android SDK 35 and Gradle 8.11.1. The 2.0 instructions here supersede the earlier 0.4.x setup notes. Apply every [database migration](supabase/migrations/) in filename order on a fresh test project. For the existing Vyomantra project the two new migrations are already applied. Do not run the household setup a second time. Set the publishable key through `MOMS_SUPABASE_KEY`. For a different project update the base URL in [Cloud.java](android/app/src/main/java/com/vyomantra/momslist/Cloud.java) and the CI provider check as well.
@@ -74,6 +82,6 @@ Use the [Android project](android/) with Java 17, Android SDK 35 and Gradle 8.11
 - The Android client uses native Java views, WebRTC audio, ZXing QR codes and an OkHttp WebSocket. The private channel carries refresh events. The app retrieves protected content through authenticated SQL functions. The nine-second fallback is still available.
 - Stable product IDs and an optional AAC voice payload follow the original eight fields in each basket row. Use the same app generation on both phones. A 0.4.x edit can drop fields it does not recognise. Each basket accepts up to 600 entries and approximately 2.2 MB, including photos and audio. An independent copy can include those attachments.
 - The conversation view loads 40 messages at a time. Text, media, reports and call metadata live on Supabase. This pilot has no end-to-end encrypted chat or automatic media retention policy. Use non-sensitive data and review retention, abuse handling and storage before wider release.
-- Calling is internet only. Both participants consume the daily allowance. The server uses the smaller remaining allowance and expires unanswered offers after 30 seconds. The first pilot uses 900 seconds per UTC day in `ml_private.call_settings`. The database has no automatic paid plan upgrade in this code.
+- Calling is internet only. Both participants consume the daily allowance. The server uses the smaller remaining allowance and expires unanswered offers after 30 seconds. The first pilot uses 900 seconds per UTC day in `ml_private.call_settings`. The app does not provision paid services.
 - Reports are stored for manual review. Blocking ends direct contact. It does not remove either member from an existing household.
 - Run `gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest` from the Android directory. The [rollback SQL checks](supabase/tests/) require a disposable Supabase-compatible test database. Never put test user data or service credentials in the public repository.
