@@ -37,7 +37,8 @@ final class VoiceNotes {
         }
     }
     void stop(){
-        ticks.removeCallbacksAndMessages(null);
+        ticks.removeCallbacksAndMessages(null);playId++;requested="";
+        if(active!=null){active.paint(false);active.seek.setProgress(0);active.clock.setText("Voice note");active.speed.setText("1×");active.speed.setEnabled(false);active=null;}
         if(recorder!=null){
             try{recorder.stop();}catch(Exception ignored){}
             recorder.release();recorder=null;
@@ -116,42 +117,108 @@ final class VoiceNotes {
         }catch(Exception e){a.tip("Hold a little longer or try a shorter note.");}
         stop();if(note!=null)send.send(note);
     }
-    void play(String data){
-        if(a.calls.busy()){a.tip("Finish your call before playing a note.");return;}
-        stop();
+    interface Load {void request(Send done);}
+    private Row active;
+    private String requested="";
+    private int playId;
+    boolean rebinding;
+    private final class Row {
+        String id;
+        ImageButton button;
+        SeekBar seek;
+        TextView clock;
+        Button speed;
+        float rate=1;
+        Row(String key){id=key;}
+        void paint(boolean playing){
+            button.setImageDrawable(a.symbol(playing?"pause":"play",a.GREEN,28));
+            button.setContentDescription(playing?"Pause voice note":"Play voice note");
+        }
+        void update(){
+            if(player==null||active!=this)return;
+            int n=player.getCurrentPosition(),duration=player.getDuration();
+            seek.setMax(Math.max(duration,1));seek.setProgress(n);
+            clock.setText(format(n)+" / "+format(duration));paint(player.isPlaying());
+            speed.setText(rate==1?"1×":rate==2?"2×":"1.5×");speed.setEnabled(true);
+        }
+    }
+    String format(int ms){return String.format(Locale.ROOT,"%d:%02d",ms/60000,ms/1000%60);}
+    void finishBinding(){
+        rebinding=false;
+        if(active!=null&&!active.button.isAttachedToWindow())detachPlayer();
+    }
+    void detachPlayer(){if(player!=null||!requested.isEmpty())stop();}
+    ImageButton inline(LinearLayout parent,String id,Load load){
+        LinearLayout box=a.put(parent,a.line(true),0,false);
+        box.setMinimumWidth(a.dp(Math.min(218,a.getResources().getConfiguration().screenWidthDp-125)));
+        Row r=new Row(id);
+        LinearLayout top=a.put(box,a.line(false),0,false);
+        r.button=a.put(top,a.iconButton("play","Play voice note",a.GREEN,b->{
+            if(a.calls.busy()||recorder!=null){a.tip("Finish the call or recording first.");return;}
+            if(active==r&&player!=null){
+                if(player.isPlaying())player.pause();else player.start();r.update();return;
+            }
+            if(id.equals(requested))return;
+            if(id.equals("item")&&player==null){playId++;}else stop();
+            requested=id;int seq=playId;
+            r.clock.setText("Loading…");
+            ticks.postDelayed(()->{if(seq==playId&&requested.equals(id)){requested="";r.clock.setText("Tap to retry");}},12000);
+            load.request(data->{
+                if(seq!=playId||!id.equals(requested))return;
+                requested="";
+                if(!r.button.isAttachedToWindow()||a.calls.busy()||!a.started)return;
+                startPlayer(r,data);
+            });
+        }),0,false);
+        r.paint(false);
+        r.seek=a.put(top,new SeekBar(a),0,true);
+        r.seek.setContentDescription("Voice position");r.seek.setMinimumHeight(a.dp(44));
+        r.seek.setThumbTintList(android.content.res.ColorStateList.valueOf(a.GREEN));
+        r.seek.setProgressTintList(android.content.res.ColorStateList.valueOf(a.GREEN));
+        r.seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar bar,int n,boolean user){if(user&&active==r&&player!=null)player.seekTo(n);}
+            public void onStartTrackingTouch(SeekBar b){}
+            public void onStopTrackingTouch(SeekBar b){}
+        });
+        LinearLayout bottom=a.put(box,a.line(false),0,false);
+        r.clock=a.put(bottom,a.label("Voice note",13,a.INK,true),8,true);
+        r.speed=a.put(bottom,a.link("1×",b->{
+            if(player==null||active!=r)return;
+            try{
+                boolean playing=player.isPlaying();float rate=r.rate==1?1.5f:r.rate==1.5f?2f:1f;
+                player.setPlaybackParams(player.getPlaybackParams().setSpeed(rate));
+                if(!playing)player.pause();
+                r.rate=rate;r.update();
+            }catch(Exception ex){a.tip("Playback speed unavailable");}
+        }),3,false);
+        r.speed.setEnabled(false);r.speed.setMinHeight(a.dp(36));r.speed.setMinimumHeight(a.dp(36));
+        if(active!=null&&active.id.equals(id)&&player!=null){r.rate=active.rate;active=r;r.update();}
+        return r.button;
+    }
+    void startPlayer(Row row,String data){
         try{
             if(data.length()>180000)throw new IOException();
             file=File.createTempFile("play-",".m4a",a.getCacheDir());
             try(FileOutputStream out=new FileOutputStream(file)){out.write(Base64.decode(data,Base64.DEFAULT));}
             player=new MediaPlayer();player.setDataSource(file.getPath());player.prepare();
-            LinearLayout p=a.line(true);a.pad(p,18,12);
-            SeekBar seek=a.put(p,new SeekBar(a),8,false);seek.setMax(player.getDuration());
-            seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-                public void onProgressChanged(SeekBar v,int n,boolean byUser){if(player!=null&&byUser)player.seekTo(n);}
-                public void onStartTrackingTouch(SeekBar b){} public void onStopTrackingTouch(SeekBar b){}
-            });
-            LinearLayout row=a.put(p,a.line(false),10,false);
-            Button toggle=a.put(row,a.button("Pause",a.GREEN,v->{
-                if(player==null)return;
-                if(player.isPlaying()){player.pause();((Button)v).setText("Play");}
-                else{player.start();((Button)v).setText("Pause");}
-            }),0,true);
-            a.put(row,a.button("1×",a.SOFT,v->{
-                if(player==null)return;
-                try{
-                    float speed=player.getPlaybackParams().getSpeed();
-                    speed=speed<1.4f?1.5f:speed<1.9f?2f:1f;
-                    player.setPlaybackParams(player.getPlaybackParams().setSpeed(speed));
-                    ((Button)v).setText(speed+"×");toggle.setText("Pause");
-                }catch(Exception e){a.tip("Speed control unavailable");}
-            }),8,true);
-            dialog=new AlertDialog.Builder(a).setTitle("Voice note").setView(p).setPositiveButton("Done",(d,w)->stop()).setOnCancelListener(d->stop()).show();
-            player.setOnCompletionListener(v->{v.seekTo(0);toggle.setText("Play");});
-            player.setOnErrorListener((v,what,extra)->{stop();a.tip("Playback failed");return true;});
+            active=row;
+            player.setOnCompletionListener(v->{if(v==player){v.seekTo(0);if(active!=null)active.paint(false);}});
+            player.setOnErrorListener((v,w,x)->{if(v==player){stop();a.tip("Playback failed");}return true;});
             player.start();
             ticks.post(new Runnable(){public void run(){
-                if(player!=null){seek.setProgress(player.getCurrentPosition());ticks.postDelayed(this,200);}
+                if(player!=null&&active!=null){active.update();ticks.postDelayed(this,220);}
             }});
-        }catch(Exception e){stop();a.tip("Couldn't play this note.");}
+        }catch(Exception e){stop();row.clock.setText("Tap to retry");a.tip("Couldn't play this note.");}
+    }
+    void play(String data){
+        if(a.calls.busy()){a.tip("Finish your call before playing a note.");return;}
+        stop();
+        LinearLayout p=a.line(true);Dialog sheet=a.sheet(p);
+        a.heavy(a.put(p,a.label("Voice note",22,a.INK,true),0,false));
+        ImageButton toggle=inline(p,"item",done->done.send(data));dialog=sheet;
+        sheet.setOnDismissListener(d->{if(dialog==sheet){dialog=null;stop();}});
+        a.put(p,a.link("Done",v->sheet.dismiss()),0,false);
+        // The item play button opens this sheet, so start immediately.
+        toggle.post(()->{if(sheet.isShowing())toggle.performClick();});
     }
 }

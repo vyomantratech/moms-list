@@ -13,7 +13,26 @@ abstract class ShoppingUi extends Activity {
     int GREEN=0xff096451, INK=0xff16332d, SOFT=0xffdff3e9,
         PAPER=0xfff7f8f4, GOLD=0xffffedc7, MUTED=0xff556b66, WHITE=Color.WHITE,
         EDGE=0xffdbe4de, DANGER=0xffb13632, WASH=0xffebf3ee;
-    boolean dark;
+    boolean dark,berry;
+    int BANNER=0xff08644f, ACCENT=0xff0b896b;
+    final int SUN=0xffffb72c, NIGHT=0xff301c16, SNOW=0xfffffaf7;
+    void brand(boolean red){
+        berry=red;
+        if(!red)return;
+        BANNER=0xffab1036; ACCENT=0xffdb194b;
+        PAPER=dark?0xff1d0e14:0xfffff7f4; WHITE=dark?0xff301a23:0xffffffff;
+        INK=dark?0xfffff4f6:0xff36131e; GREEN=dark?0xffff94ac:0xffa90e37;
+        SOFT=dark?0xff552033:0xffffe1e7; WASH=dark?0xff3a1e29:0xfffcecef;
+        EDGE=dark?0xff57313c:0xffecd6de; MUTED=dark?0xffcfbac1:0xff72555e;
+    }
+    GradientDrawable curve(){
+        GradientDrawable d=bg(PAPER,0);float r=dp(30);
+        d.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});return d;
+    }
+    TextView heavy(TextView t){
+        t.setTypeface(Typeface.create("sans-serif-black",Typeface.NORMAL));
+        t.setLetterSpacing(-.025f);return t;
+    }
 
     boolean motion(){
         ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);
@@ -92,7 +111,7 @@ abstract class ShoppingUi extends Activity {
         text.setGravity(Gravity.CENTER);return text;
     }
     TextView serif(TextView t){
-        t.setTypeface(Typeface.create("serif",Typeface.BOLD));return t;
+        return heavy(t);
     }
     void rule(LinearLayout parent,int gap){
         View divider=put(parent,new View(this),gap,parent.getOrientation()==LinearLayout.HORIZONTAL);
@@ -149,7 +168,7 @@ abstract class ShoppingUi extends Activity {
         Dialog d=new Dialog(this);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         ScrollView holder=new ScrollView(this);
-        holder.setBackground(bg(PAPER,24));pad(body,20,16);
+        holder.setBackground(curve());pad(body,20,16);
         body.setFocusableInTouchMode(true);holder.addView(body);body.requestFocus();
         d.setContentView(holder);
         Window w=d.getWindow();w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -178,6 +197,8 @@ abstract class ShoppingUi extends Activity {
                 p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
                 p.setStrokeWidth(1.85f);p.setColor(color);
                 switch(key){
+                    case "lists":for(int y=5;y<20;y+=7){line(c,8,y,21,y);c.drawCircle(3,y,.5f,p);}break;
+                    case "pause":line(c,8,5,8,19);line(c,16,5,16,19);break;
                     case "basket":
                         line(c,2,9,22,9,19,20,5,20,2,9);line(c,6,9,10,3);line(c,18,9,14,3);
                         line(c,10,13,10,16);line(c,14,13,14,16);break;
@@ -210,10 +231,10 @@ abstract class ShoppingUi extends Activity {
                     case "lock":c.drawRoundRect(5,10,19,21,2,2,p);c.drawArc(8,3,16,15,180,180,false,p);line(c,12,14,12,17);break;
                     case "bell":line(c,3,18,21,18,19,15,19,10);c.drawArc(5,3,19,17,180,180,false,p);line(c,5,10,5,15,3,18);line(c,10,21,14,21);break;
                     case "picked":
-                        p.setStyle(Paint.Style.FILL);c.drawRoundRect(2,2,22,22,6,6,p);
+                        p.setStyle(Paint.Style.FILL);c.drawCircle(12,12,11,p);
                         p.setColor(PAPER);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.4f);
                         line(c,7,12,11,16,17,9);break;
-                    case "unpicked":c.drawRoundRect(3,3,21,21,5,5,p);break;
+                    case "unpicked":c.drawCircle(12,12,10,p);break;
                     case "down":line(c,6,9,12,15,18,9);break;
                     case "check":line(c,4,12,10,18,20,6);break;
                     case "next":line(c,9,6,15,12,9,18);break;

@@ -3,6 +3,7 @@ package com.vyomantra.momslist;
 import android.app.*;
 import android.content.*;
 import android.media.*;
+import android.graphics.Color;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
@@ -15,7 +16,11 @@ final class Calls {
     private AudioPeer peer;
     private LinearLayout bar;
     private Button info;
-    private AlertDialog incoming;
+    private Dialog incoming,expanded,routes;
+    private TextView duration;
+    private ImageButton compactMic,largeMic;
+    private String detail="";
+    private boolean answering;
     private AudioManager audio;
     private int previousMode,serial;
     private boolean muted,remoteSet,connected,checking,previousSpeaker;
@@ -26,7 +31,7 @@ final class Calls {
         else if(peer!=null)peer.mute(change<0||muted);
     };
     Calls(MainActivity app){a=app;}
-    boolean busy(){return peer!=null;}
+    boolean busy(){return peer!=null||incoming!=null||answering;}
     void dial(JSONObject person){
         if(person==null||!person.optBoolean("accepted"))return;
         if(busy()||incoming!=null){a.tip("Another call is in progress");return;}
@@ -41,11 +46,11 @@ final class Calls {
             checking=false;
             if(seq!=serial)return;
             if(!r.has("id")||(!callId.isEmpty()&&!callId.equals(r.optString("id")))){
-                if(peer!=null||incoming!=null)end(false);
+                if(busy())end(false);
                 if(a.tab==4&&!a.chats.thread.isEmpty())a.chats.refresh();return;
             }
             if(peer==null){
-                if(r.optBoolean("incoming")&&!r.optBoolean("active")&&incoming==null){
+                if(r.optBoolean("incoming")&&!r.optBoolean("active")&&incoming==null&&!answering){
                     if(a.started)ring(r);else CallService.ring(a,r);
                 }else if(r.optBoolean("active")&&incoming!=null)end(false);
             }else if(r.optBoolean("active")&&!remoteSet){
@@ -59,17 +64,14 @@ final class Calls {
         if(r.optInt("seconds")<=0)return;
         a.dismissWelcome();a.notes.stop();callId=r.optString("id");
         Alerts.manager(a).cancel(CallService.INCOMING);
-        incoming=new AlertDialog.Builder(a).setTitle("Incoming voice call").setMessage("@"+r.optString("name")+" is calling")
-            .setPositiveButton("Answer",(d,w)->{
-                incoming=null;
-                a.microphone(()->{if(callId.equals(r.optString("id")))begin(null,r);else a.tip("This call has ended");});
-            }).setNegativeButton("Decline",(d,w)->end(true)).setOnCancelListener(d->end(true)).show();
+        name=r.optString("name");
+        incoming=phone(true,r);
         a.root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         int seq=serial;
-        clock.postDelayed(()->{if(seq==serial&&!busy())end(false);},r.optInt("seconds")*1000L);
+        clock.postDelayed(()->{if(seq==serial&&peer==null)end(false);},r.optInt("seconds")*1000L);
     }
     private void begin(JSONObject person,JSONObject ring){
-        if(!a.started||busy())return;
+        if(!a.started||peer!=null)return;
         a.notes.stop();
         boolean caller=ring==null;
         String basket=a.room;
@@ -115,23 +117,84 @@ final class Calls {
         long left=deadline-now();
         if(left<=0){end(remoteSet);return;}
         long elapsed=(now()-joined)/1000;
-        String detail=connected?String.format(Locale.ROOT,"%02d:%02d",elapsed/60,elapsed%60):label;
-        info.setText("@"+name+"\n"+detail+(remoteSet&&left<61000?" · "+left/1000+"s left":""));
+        detail=connected?String.format(Locale.ROOT,"%02d:%02d",elapsed/60,elapsed%60):label;
+        detail+=remoteSet&&left<61000?" · "+left/1000+"s left":"";
+        info.setText("Return to call  ·  "+detail);
+        if(duration!=null)duration.setText(detail);
         if(!callId.isEmpty()&&(!a.events.connected()||!remoteSet||elapsed%10==0))check();
         clock.postDelayed(()->tick(seq),1000);
     }
+    private ImageButton key(LinearLayout parent,String glyph,String text,int color,Runnable action){
+        LinearLayout tile=a.put(parent,a.line(true),0,true);tile.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout center=a.put(tile,a.line(false),0,false);center.setGravity(Gravity.CENTER);
+        ImageButton b=a.put(center,a.iconButton(glyph,text,Color.WHITE,v->action.run()),0,false);
+        a.square(b,62);a.ripple(b,a.bg(color,32));b.setImageDrawable(a.symbol(glyph,Color.WHITE,26));
+        a.centered(tile,text,13,a.SNOW,true,10);return b;
+    }
+    private void answer(JSONObject ring){
+        if(answering||incoming==null)return;
+        answering=true;int seq=serial;
+        a.microphone(()->{
+            if(seq!=serial||incoming==null||!callId.equals(ring.optString("id"))){a.tip("This call has ended");return;}
+            answering=false;incoming.dismiss();incoming=null;
+            if(a.started)begin(null,ring);else end(true);
+        });
+    }
+    void denied(){if(answering)answering=false;}
+    private Dialog phone(boolean ringing,JSONObject offer){
+        a.keyboard(a.getCurrentFocus());
+        Dialog d=new Dialog(a,android.R.style.Theme_Material_NoActionBar);
+        ScrollView scroll=new ScrollView(a);scroll.setFillViewport(true);
+        LinearLayout p=a.line(true);scroll.addView(p);a.pad(p,18,38);
+        p.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{a.BANNER,a.berry?0xff260e18:0xff0a2421}));
+        a.centered(p,"momlist",17,a.SNOW,true,6);
+        a.put(p,new View(a),0,true);
+        LinearLayout center=a.put(p,a.line(false),14,false);center.setGravity(Gravity.CENTER);
+        a.hub.avatar(center,name,108,false);
+        a.heavy(a.centered(p,name,31,a.SNOW,true,20));
+        TextView state=a.centered(p,ringing?"Incoming voice call":detail.isEmpty()?label:detail,18,a.SNOW,false,9);
+        if(!ringing)duration=state;
+        a.put(p,new View(a),0,true);
+        LinearLayout controls=a.put(p,a.line(false),22,false);
+        if(ringing){
+            key(controls,"end","Decline",0xffcf3048,()->end(true));
+            key(controls,"call","Answer",0xff11875e,()->answer(offer));
+            d.setOnCancelListener(v->end(true));
+        }else{
+            largeMic=key(controls,muted?"muted":"mic",muted?"Unmute":"Mute",0x30ffffff,this::mute);
+            key(controls,"end","End call",0xffcf3048,()->end(true));
+            key(controls,"speaker","Audio",0x30ffffff,this::route);
+            LinearLayout tools=a.put(p,a.line(false),22,false);
+            Button list=a.put(tools,a.button("Shopping list",0x23ffffff,v->{d.dismiss();basket();}),0,true);
+            Button hide=a.put(tools,a.button("Minimize",0x23ffffff,v->d.dismiss()),10,true);
+            list.setTextColor(a.SNOW);hide.setTextColor(a.SNOW);
+            d.setOnDismissListener(v->{if(expanded==d){expanded=null;duration=null;largeMic=null;}});
+        }
+        d.setContentView(scroll);d.show();d.getWindow().setLayout(-1,-1);d.getWindow().setStatusBarColor(a.BANNER);return d;
+    }
+    private void mute(){
+        if(peer==null)return;
+        muted=!muted;peer.mute(muted);
+        for(ImageButton button:new ImageButton[]{compactMic,largeMic}){
+            if(button==null)continue;
+            button.setImageDrawable(a.symbol(muted?"muted":"mic",muted?0xffffb5af:Color.WHITE,24));
+            button.setContentDescription(muted?"Unmute":"Mute");
+            if(button==largeMic){
+                LinearLayout tile=(LinearLayout)button.getParent().getParent();
+                ((TextView)tile.getChildAt(1)).setText(muted?"Unmute":"Mute");
+            }
+        }
+    }
     private void controls(){
-        bar=a.line(false);a.pad(bar,7,3);bar.setBackground(a.glass(a.SOFT,20));
+        bar=a.line(false);a.pad(bar,6,0);bar.setBackgroundColor(a.BANNER);
         a.frame.addView(bar,0,new LinearLayout.LayoutParams(-1,-2));
-        info=a.put(bar,a.link(name,v->basket()),0,true);info.setMaxLines(2);info.setTextSize(13);
-        a.put(bar,a.iconButton("basket","Open shopping list",a.GREEN,v->basket()),0,false);
-        a.put(bar,a.iconButton("mic","Mute",a.GREEN,v->{
-            if(peer!=null){muted=!muted;peer.mute(muted);v.setContentDescription(muted?"Unmute":"Mute");
-                ((ImageButton)v).setImageDrawable(a.symbol(muted?"muted":"mic",muted?a.DANGER:a.GREEN,22));}
-        }),0,false);
-        a.put(bar,a.iconButton("speaker","Audio output",a.GREEN,v->route()),0,false);
-        a.put(bar,a.iconButton("end","End call",a.DANGER,v->end(true)),0,false);
-        a.pop(bar);
+        info=a.put(bar,a.link(name,v->{if(peer!=null&&expanded==null)expanded=phone(false,null);}),0,true);
+        info.setTextSize(14);info.setTextColor(a.SNOW);a.withIcon(info,"call",a.SNOW);
+        compactMic=a.put(bar,a.iconButton("mic","Mute",Color.WHITE,v->mute()),0,false);
+        a.put(bar,a.iconButton("end","End call",0xffffc3b9,v->end(true)),0,false);
+        if(a.chats.dial!=null&&!a.chats.room.optBoolean("group"))a.chats.dial.setVisibility(View.GONE);
+        expanded=phone(false,null);
     }
     void basket(){
         if(common.isEmpty()||common.equals(a.room)){a.screen(0);return;}
@@ -139,32 +202,44 @@ final class Calls {
         a.selectRoom(common,g==null?"Shared basket":g.optString("title"));
     }
     void route(){
+        if(audio==null)return;
+        LinearLayout p=a.line(true);Dialog d=a.sheet(p);routes=d;
+        a.heavy(a.put(p,a.label("Audio output",22,a.INK,true),0,false));
         try{
             if(Build.VERSION.SDK_INT>=31){
+                AudioDeviceInfo current=audio.getCommunicationDevice();
                 List<AudioDeviceInfo> choices=audio.getAvailableCommunicationDevices();
-                String[] names=new String[choices.size()];
-                for(int i=0;i<names.length;i++){
-                    AudioDeviceInfo choice=choices.get(i);
+                if(choices.isEmpty())a.put(p,a.label("No outputs available",15,a.MUTED,false),14,false);
+                for(AudioDeviceInfo choice:choices){
+                    String title;
                     switch(choice.getType()){
-                        case AudioDeviceInfo.TYPE_BUILTIN_SPEAKER:names[i]="Speaker";break;
-                        case AudioDeviceInfo.TYPE_BUILTIN_EARPIECE:names[i]="Earpiece";break;
-                        default:names[i]=choice.getProductName().toString();
+                        case AudioDeviceInfo.TYPE_BUILTIN_SPEAKER:title="Speaker";break;
+                        case AudioDeviceInfo.TYPE_BUILTIN_EARPIECE:title="Earpiece";break;
+                        default:title=String.valueOf(choice.getProductName());
                     }
+                    boolean selected=current!=null&&current.getId()==choice.getId();
+                    a.menuAction(d,p,selected?"check":"speaker",title,()->{
+                        try{if(audio!=null&&!audio.setCommunicationDevice(choice))a.tip("Device unavailable");}
+                        catch(RuntimeException ex){a.tip("Device unavailable");}
+                    },false);
                 }
-                new AlertDialog.Builder(a).setTitle("Audio output").setItems(names,(d,i)->{
-                    try{if(audio!=null&&!audio.setCommunicationDevice(choices.get(i)))a.tip("Device unavailable");}
-                    catch(RuntimeException e){a.tip("Device unavailable");}
-                }).show();
             }else{
-                new AlertDialog.Builder(a).setTitle("Audio output").setItems(new String[]{"Phone","Speaker","Bluetooth"},(d,i)->{
-                    if(audio==null)return;
-                    try{
-                        if(i==2){audio.setSpeakerphoneOn(false);audio.startBluetoothSco();audio.setBluetoothScoOn(true);}
-                        else{audio.stopBluetoothSco();audio.setBluetoothScoOn(false);audio.setSpeakerphoneOn(i==1);}
-                    }catch(RuntimeException e){a.tip("Device unavailable");}
-                }).show();
+                boolean bluetooth=false;
+                for(AudioDeviceInfo device:audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS))
+                    if(device.getType()==AudioDeviceInfo.TYPE_BLUETOOTH_SCO)bluetooth=true;
+                for(int i=0;i<(bluetooth?3:2);i++){
+                    int id=i;boolean selected=id==(audio.isBluetoothScoOn()?2:audio.isSpeakerphoneOn()?1:0);
+                    a.menuAction(d,p,selected?"check":"speaker",i==0?"Phone":i==1?"Speaker":"Bluetooth",()->{
+                        if(audio==null)return;
+                        try{
+                            if(id==2){audio.setSpeakerphoneOn(false);audio.startBluetoothSco();audio.setBluetoothScoOn(true);}
+                            else{audio.stopBluetoothSco();audio.setBluetoothScoOn(false);audio.setSpeakerphoneOn(id==1);}
+                        }catch(RuntimeException e){a.tip("Device unavailable");}
+                    },false);
+                }
             }
-        }catch(RuntimeException e){a.tip("Audio routing unavailable");}
+            a.put(p,a.link("Done",v->d.dismiss()),8,false);
+        }catch(RuntimeException e){d.dismiss();a.tip("Audio routing unavailable");}
     }
     void hangup(String id){
         String owner=a.me;
@@ -173,7 +248,11 @@ final class Calls {
     void end(boolean notify){
         serial++;clock.removeCallbacksAndMessages(null);checking=false;
         if(notify&&!callId.isEmpty())hangup(callId);
-        callId=common="";connected=remoteSet=false;
+        callId=common=detail="";connected=remoteSet=answering=false;
+        if(routes!=null){routes.dismiss();routes=null;}
+        if(expanded!=null){expanded.dismiss();expanded=null;}
+        duration=null;compactMic=largeMic=null;
+        if(a.chats.dial!=null)a.chats.dial.setVisibility(View.VISIBLE);
         if(incoming!=null){incoming.dismiss();incoming=null;}
         if(bar!=null){a.frame.removeView(bar);bar=null;}
         if(peer!=null){peer.close();peer=null;}

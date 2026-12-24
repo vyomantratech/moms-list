@@ -175,7 +175,12 @@ public final class AlertChecks extends Instrumentation {
             app.chats.editor.setText("Rice");
             app.screen(0);
             expect("Rice".equals(app.account.getString("draft."+HOME,"")),"Conversation draft is saved");
-            expect(app.nav.getVisibility()==View.VISIBLE&&app.chats.composer==null,"Chat releases composer on return");
+            expect(app.nav.getVisibility()==View.GONE&&app.chats.composer==null&&app.form.getParent()==app.frame,"Chat gives way to the fixed item composer");
+            app.screen(5);
+            expect(app.nav.getVisibility()==View.VISIBLE&&app.nav.getChildCount()==5,"Dashboard restores four tabs and create");
+            app.screen(6);
+            expect(app.hub.contacts(true).size()==1,"Contacts shows the accepted fixture only");
+            app.screen(0);
             String legacy=new JSONArray().put(new JSONArray().put("Milk").put("1").put("L").put(false)).toString();
             app.decode(legacy);
             String id=app.items.get(0).id;

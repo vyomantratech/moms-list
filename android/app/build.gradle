@@ -1,5 +1,17 @@
 plugins { id 'com.android.application' version '8.9.2' }
 android {
+    // Bundle the supplied artwork directly, without resizing or recompressing it.
+    // The existing shopping basket is the fallback for checkouts predating the artwork.
+    def branding = file('../../branding')
+    def supplied = ['momlist.webp','image(20261224-104329).webp','momlist.png'].collect { new File(branding,it) }.find { it.isFile() }
+    def generated = layout.buildDirectory.dir('generated/momlistBrand')
+    def brandTask = tasks.register('prepareMomlistBrand', Sync) {
+        from(supplied ?: file('src/main/res/drawable/basket.xml'))
+        into(generated.map { dir -> dir.dir('drawable-nodpi') })
+        rename { original -> "momlist." + original.tokenize('.').last() }
+    }
+    sourceSets.main.res.srcDir(generated)
+    tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn(brandTask) }
     namespace 'com.vyomantra.momslist'
     compileSdk 35
     buildFeatures { buildConfig true }
@@ -13,8 +25,8 @@ android {
         applicationId 'com.vyomantra.momslist'
         minSdk 23
         targetSdk 35
-        versionCode 11
-        versionName '2.0.0-alpha03'
+        versionCode 12
+        versionName '2.0.0-alpha04'
         testInstrumentationRunner 'com.vyomantra.momslist.AlertChecks'
     }
     compileOptions {

@@ -150,6 +150,18 @@ jobs:
           fixture_file('user.offline-fixture',ET.tostring(legacy))
           start(4)
           no_keyboard()
+          find('Chats',False,'Button')
+          screen('chats')
+          find('Contacts',True,'Button')
+          screen('contacts')
+          find('New list',True)
+          find('New list for…')
+          screen('choose-list')
+          find('Close',True)
+          find('Lists',True,'Button')
+          screen('lists')
+          find('My list',True,'TextView')
+          no_keyboard()
           no_catalogue()
           screen('shopping')
           find('Notes & photos 1',True)
@@ -195,8 +207,12 @@ jobs:
           find('All done!')
           shell('am','force-stop','com.vyomantra.momslist')
           start(5)
+          find('Open current list',True)
           assert find('Rice\n2 kg').get('checked')=='true'
           type_in('Search products','soap')
+          shell('input','keyevent','111')
+          time.sleep(.5)
+          find('Back to lists',True)
           find('Profile',True,'Button')
           no_keyboard()
           find('Meera Raj')
@@ -209,14 +225,17 @@ jobs:
           time.sleep(1)
           find('Dark mode')
           screen('profile-dark')
-          find('Basket',True,'Button')
+          find('Chats',True,'Button')
+          find('Open current list',True)
           find('Clear search',True)
           no_catalogue()
           screen('shopping-dark')
+          find('Back to lists',True)
           find('Profile',True,'Button')
           find('English',True)
           find('தமிழ்',True)
-          find('கூடை',True,'Button')
+          find('அரட்டை',True,'Button')
+          find('Open current list',True)
           type_in('தேடு','arisi')
           find('அரிசி',True,'TextView')
           find('+ சேர்',True)
@@ -230,6 +249,7 @@ jobs:
           verify_saved_basket()
           shell('am','force-stop','com.vyomantra.momslist')
           start(6)
+          find('Open current list',True)
           find('1 / 2')
           verify_saved_basket()
           PY
@@ -237,7 +257,7 @@ jobs:
         if: always()
         run: |
           echo "::group::Offline fixture thumbnails"
-          for n in signin registration shopping compose notes photo-note search profile profile-dark shopping-dark tamil-dark; do
+          for n in signin registration chats lists contacts choose-list shopping compose notes photo-note search profile profile-dark shopping-dark tamil-dark; do
             if [ -f "$n.png" ]; then
               java -cp /tmp Preview "$n.png" 252 | base64 -w 2500 | sed "s/^/preview-$n /"
             fi

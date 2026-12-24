@@ -53,16 +53,18 @@ final class People {
         }
     }
     void menu(){
-        new AlertDialog.Builder(a).setTitle("Connect with people").setItems(new String[]{
-          "Find username or profile link","My QR code","Scan QR with camera","Share my profile","Pick a phone number","Pick an email address"
-        },(d,i)->{
-            if(i==0)a.prompt("Username or link",this::request);
-            if(i==1)qr();
-            if(i==2)launch(new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE),SCAN);
-            if(i==3)share();
-            if(i>=4)a.confirm("Look up one contact?","Only a fingerprint of the selected detail is sent for matching. It may still identify a person. Matches require a verified detail and discovery enabled.",()->
-                launch(new Intent(Intent.ACTION_PICK,i==4?Phone.CONTENT_URI:Email.CONTENT_URI),i==4?PHONE:EMAIL));
-        }).show();
+        LinearLayout p=a.line(true);Dialog d=a.sheet(p);
+        a.heavy(a.put(p,a.label("Add a contact",22,a.INK,true),0,false));
+        a.menuAction(d,p,"search","Username or profile link",()->a.prompt("Username or link",this::request),false);
+        a.menuAction(d,p,"profile","My QR code",this::qr,false);
+        a.menuAction(d,p,"photo","Scan QR with camera",()->launch(new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE),SCAN),false);
+        a.menuAction(d,p,"share","Share my profile",this::share,false);
+        a.menuAction(d,p,"call","Pick a phone number",()->lookup(true),false);
+        a.menuAction(d,p,"groups","Pick an email address",()->lookup(false),false);
+    }
+    void lookup(boolean phone){
+        a.confirm("Look up one contact?","A fingerprint of just this detail is sent for matching. It may identify the person. They need a verified detail and discovery enabled.",()->
+            launch(new Intent(Intent.ACTION_PICK,phone?Phone.CONTENT_URI:Email.CONTENT_URI),phone?PHONE:EMAIL));
     }
     void launch(Intent i,int code){
         try{a.sharing=true;a.startActivityForResult(i,code);}

@@ -2,7 +2,7 @@ name: Android debug
 on:
   push:
     branches: [main, android/migration, android/hostinger-invites-preview]
-    paths: ['android/**', '.github/workflows/moms-debug.yml', '.github/workflows/moms-smoke.yml']
+    paths: ['android/**', 'branding/*.webp', 'branding/momlist.png', '.github/workflows/moms-debug.yml', '.github/workflows/moms-smoke.yml']
 permissions:
   contents: read
   actions: read
