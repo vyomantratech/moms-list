@@ -85,7 +85,7 @@ final class Cloud {
             .putLong("expires",System.currentTimeMillis()+1000L*data.optLong("expires_in",3600)).remove("verifier").apply();
         return true;
     }
-    private String access()throws Exception{
+    String access()throws Exception{
         if(uid().isEmpty())throw new IOException("Please sign in again");
         if(System.currentTimeMillis()+90000>=prefs.getLong("expires",0)){
             if(!login("token?grant_type=refresh_token",obj("refresh_token",prefs.getString("refresh",""))))
@@ -98,6 +98,9 @@ final class Cloud {
         if(!uid().equals(user.optString("id")))throw new IOException("Account changed");
         storeIdentity(user);
         return user;
+    }
+    JSONObject family(JSONObject p)throws Exception{
+        return request("/rest/v1/rpc/family",obj("p",p),access());
     }
     JSONObject rpc(JSONObject p)throws Exception{
         return request("/rest/v1/rpc/shopping",obj("p",p),access());

@@ -15,6 +15,35 @@ abstract class ShoppingUi extends Activity {
         EDGE=0xffdbe4de, DANGER=0xffb13632, WASH=0xffebf3ee;
     boolean dark;
 
+    boolean motion(){
+        ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);
+        if(am!=null&&am.isLowRamDevice())return false;
+        if(android.os.Build.VERSION.SDK_INT>=26)return android.animation.ValueAnimator.areAnimatorsEnabled();
+        return android.provider.Settings.Global.getFloat(getContentResolver(),"animator_duration_scale",1)>0;
+    }
+    GradientDrawable glass(int color,int radius){
+        if(!motion())return border(color,EDGE,radius);
+        GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{
+            (color&0xffffff)|0xf9000000,(color&0xffffff)|0xc8000000,(WASH&0xffffff)|0xe8000000});
+        d.setCornerRadius(dp(radius));d.setStroke(Math.max(1,dp(1)),dark?0x32ddfff0:0xccffffff);return d;
+    }
+    void pop(View v){
+        if(!motion())return;
+        v.animate().cancel();v.setTranslationY(dp(7));v.setAlpha(.64f);
+        v.animate().translationY(0).alpha(1).setDuration(185).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+    }
+    static final class ArcCaption extends View {
+        final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Path arc=new Path();
+        ArcCaption(ShoppingUi a){
+            super(a);ink.setColor(a.GREEN);ink.setTextSize(a.dp(11));ink.setTextAlign(Paint.Align.CENTER);
+            ink.setTypeface(Typeface.DEFAULT_BOLD);ink.setLetterSpacing(.14f);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+        @Override protected void onSizeChanged(int w,int h,int ow,int oh){
+            arc.reset();arc.moveTo(0,h*.2f);arc.quadTo(w*.5f,h*1.2f,w,h*.2f);
+        }
+        @Override protected void onDraw(Canvas c){c.drawTextOnPath("SHOP  TOGETHER",arc,0,0,ink);}
+    }
     void palette(){
         if(dark){
             setTheme(android.R.style.Theme_Material_NoActionBar);
@@ -155,6 +184,14 @@ abstract class ShoppingUi extends Activity {
                     case "groups":
                         c.drawCircle(9,8,3.5f,p);c.drawArc(2,14,16,26,180,180,false,p);
                         c.drawArc(13,5,20,12,-75,150,false,p);c.drawArc(12,14,22,26,-75,75,false,p);break;
+                    case "chat":c.drawRoundRect(3,4,21,18,5,5,p);line(c,6,18,5,22,11,18);line(c,8,9,16,9);line(c,8,13,13,13);break;
+                    case "mic":case "muted":c.drawRoundRect(9,2,15,14,3,3,p);c.drawArc(5,5,19,18,0,180,false,p);line(c,12,18,12,22);line(c,8,22,16,22);if(key.equals("muted"))line(c,3,3,21,21);break;
+                    case "play":c.drawCircle(12,12,10,p);line(c,10,8,16,12,10,16,10,8);break;
+                    case "send":line(c,3,3,22,12,3,21,6,12,3,3);line(c,6,12,16,12);break;
+                    case "voice":case "speaker":line(c,3,9,7,9,12,4,12,20,7,15,3,15,3,9);c.drawArc(11,6,21,18,-70,140,false,p);break;
+                    case "end":case "call":
+                        if(key.equals("end"))c.rotate(135,12,12);
+                        line(c,4,3,8,3,10,8,7,10,14,17,16,14,21,16,21,20,17,21,11,18,6,13,3,7,4,3);break;
                     case "history":c.drawArc(3,3,21,21,-148,297,false,p);line(c,3,3,3,8,8,8);line(c,12,7,12,12,15,14);break;
                     case "profile":c.drawCircle(12,7.5f,4,p);c.drawArc(4,14,20,27,180,180,false,p);break;
                     case "search":c.drawCircle(10,10,6.8f,p);line(c,15,15,21,21);break;

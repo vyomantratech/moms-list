@@ -1,0 +1,48 @@
+package com.vyomantra.momslist;
+
+import android.app.*;
+import android.content.*;
+import android.os.*;
+import org.json.JSONObject;
+
+/** Started only from visible, explicit place/answer actions. */
+public final class CallService extends Service {
+    static final String OPEN="com.vyomantra.momslist.OPEN_CALL",END="com.vyomantra.momslist.END_CALL";
+    static final int ONGOING=4141,INCOMING=4142;
+    static PendingIntent open(Context c,String action){
+        return PendingIntent.getActivity(c,action.hashCode(),new Intent(c,MainActivity.class)
+            .setAction(action).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+    static Notification.Builder notification(Context c,boolean incoming){
+        String channel=incoming?"family_incoming":"family_voice";
+        Notification.Builder b;
+        if(Build.VERSION.SDK_INT>=26){
+            NotificationChannel ch=new NotificationChannel(channel,incoming?"Incoming calls":"Voice calls",incoming?NotificationManager.IMPORTANCE_HIGH:NotificationManager.IMPORTANCE_LOW);
+            Alerts.manager(c).createNotificationChannel(ch);
+            b=new Notification.Builder(c,channel);
+        }else b=new Notification.Builder(c).setPriority(incoming?Notification.PRIORITY_HIGH:Notification.PRIORITY_LOW);
+        return b.setSmallIcon(R.drawable.ic_alert).setCategory(Notification.CATEGORY_CALL)
+            .setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(open(c,OPEN));
+    }
+    static void ring(Context c,JSONObject r){
+        if(!r.optBoolean("incoming")||r.optBoolean("active")||r.optInt("seconds")<=0||!Alerts.permitted(c))return;
+        try{
+            Notification.Builder b=notification(c,true).setContentTitle("Incoming voice call")
+                .setContentText("@"+r.optString("name")+"  ·  Tap to answer or decline").setAutoCancel(true);
+            if(Build.VERSION.SDK_INT>=26)b.setTimeoutAfter(r.optInt("seconds")*1000L);
+            Alerts.manager(c).notify(INCOMING,b.build());
+        }catch(RuntimeException ignored){}
+    }
+    public int onStartCommand(Intent intent,int flags,int startId){
+        try{
+            Notification n=notification(this,false).setContentTitle("Mom’s List · Voice call").setOngoing(true)
+                .setContentText("Tap to return to your basket").addAction(android.R.drawable.ic_menu_close_clear_cancel,"End",open(this,END)).build();
+            if(Build.VERSION.SDK_INT>=30)startForeground(ONGOING,n,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+            else startForeground(ONGOING,n);
+        }catch(RuntimeException e){stopSelf();}
+        return START_NOT_STICKY;
+    }
+    @Override public void onDestroy(){stopForeground(true);super.onDestroy();}
+    public IBinder onBind(Intent i){return null;}
+}

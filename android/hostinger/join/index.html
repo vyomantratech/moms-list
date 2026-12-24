@@ -64,15 +64,22 @@ footer{border-top:1px solid var(--line);padding-top:16px;margin-top:30px;font-si
 <script>
 'use strict';
 const code=location.hash.slice(1);
-if (/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(code)) {
+const profile=/^user-[a-z][a-z0-9_]{2,23}$/.test(code);
+if (profile || /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(code)) {
     const byId=id=>document.getElementById(id);
+    if(profile){
+        document.querySelector('#invite h2').textContent='Connect with @'+code.slice(5);
+        document.querySelector('#invite p').textContent='Open Mom’s List to review this contact before sending a request.';
+        byId('copy').textContent='Copy profile link';
+        byId('status').textContent='You can also enter @'+code.slice(5)+' in Chats.';
+    }
     byId('missing').hidden=true;
     byId('invite').hidden=false;
     byId('open').href='intent://join/'+code+'#Intent;scheme=com.vyomantra.momslist;package=com.vyomantra.momslist;end';
     byId('copy').onclick=async()=>{
         try{
             await navigator.clipboard.writeText('https://momslist.vyomantratech.com/join/#'+code);
-            byId('status').textContent='Copied. In Mom’s List, go to Groups → Open link.';
+            byId('status').textContent=profile?'Copied profile link.':'Copied. In Mom’s List, go to Groups → Open link.';
         }catch{
             byId('status').textContent='Use the browser’s Share menu to send the original link to Mom’s List.';
         }

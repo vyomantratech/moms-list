@@ -16,6 +16,20 @@ public final class LiveTrip extends Service {
     private long until;
     private boolean ended;
     private Cloud cloud;
+    private FamilyEvents events;
+    private void checkCall(){
+        Cloud.IO.execute(()->{
+            if(!valid())return;
+            try{
+                org.json.JSONObject ring=cloud.family(Cloud.obj("op","ring"));
+                main.post(()->{
+                    if(!valid())return;
+                    if(!ring.optBoolean("incoming")||ring.optBoolean("active"))Alerts.manager(this).cancel(CallService.INCOMING);
+                    else CallService.ring(this,ring);
+                });
+            }catch(Exception ignored){}
+        });
+    }
 
     static boolean active(String who){return !who.isEmpty()&&who.equals(activeUser);}
     static void start(Context c){
@@ -60,7 +74,8 @@ public final class LiveTrip extends Service {
         activeUser=user;
         until=SystemClock.elapsedRealtime()+DURATION;
         main.postDelayed(this::end,DURATION);
-        poll();return START_NOT_STICKY;
+        events=new FamilyEvents(cloud,(event,id)->{if(event.equals("call")||event.equals("resume"))checkCall();});
+        events.start();poll();return START_NOT_STICKY;
     }
     boolean valid(){
         return !ended&&SystemClock.elapsedRealtime()<until&&!user.isEmpty()&&user.equals(cloud.uid())
@@ -68,6 +83,7 @@ public final class LiveTrip extends Service {
     }
     void poll(){
         if(!valid()){end();return;}
+        if(!events.connected())checkCall();
         Cloud.IO.execute(()->{
             JSONArray response=null;
             try{if(user.equals(cloud.uid())&&Alerts.online(this))response=Alerts.fetch(cloud);}
@@ -83,13 +99,13 @@ public final class LiveTrip extends Service {
     }
     void end(){
         if(ended)return;
-        ended=true;main.removeCallbacksAndMessages(null);
+        ended=true;if(events!=null)events.stop();main.removeCallbacksAndMessages(null);
         if(user.equals(activeUser))activeUser="";
         stopForeground(true);stopSelf();
     }
     @Override public void onTimeout(int startId,int type){end();}
     @Override public void onDestroy(){
-        ended=true;main.removeCallbacksAndMessages(null);
+        ended=true;if(events!=null)events.stop();main.removeCallbacksAndMessages(null);
         if(user.equals(activeUser))activeUser="";
         super.onDestroy();
     }

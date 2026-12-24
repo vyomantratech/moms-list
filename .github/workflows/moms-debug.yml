@@ -42,7 +42,7 @@ jobs:
           except Exception as err:
               print("Auth settings unavailable",str(err))
           PY
-      - run: gradle :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
       - name: Verify the signed preview and prepare the Hostinger upload
         run: |
           set -eu

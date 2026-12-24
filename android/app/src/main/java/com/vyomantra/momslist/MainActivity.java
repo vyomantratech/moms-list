@@ -15,6 +15,37 @@ import org.json.*;
 import java.util.*;
 
 public class MainActivity extends ShoppingUi {
+    final Chats chats=new Chats(this);
+    final Calls calls=new Calls(this);
+    final VoiceNotes notes=new VoiceNotes(this);
+    FamilyEvents events;
+    Runnable pendingMic;
+    boolean pendingSync;
+    String animatedId="";
+    void microphone(Runnable action){
+        if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED){action.run();return;}
+        pendingMic=action;requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},214);
+    }
+    void changed(String event,String id){
+        if(me.isEmpty())return;
+        if(event.equals("call")||event.equals("resume"))calls.check();
+        if(!started)return;
+        if(event.equals("basket")||event.equals("resume")){
+            if(loading)pendingSync=true;else sync();
+            alerts.nextAlertCheck=0;alerts.refreshAlerts();
+        }
+        if(tab==4){
+            if(chats.thread.isEmpty()){
+                if(event.equals("people")&&!chats.people.handle().isEmpty())chats.home();
+            }else if(event.equals("people"))screen(4);
+            else if(id.equals(chats.thread)||event.equals("resume"))chats.refresh();
+        }
+        if(event.equals("send")&&!id.equals(chats.thread))tip(t("New message · Chats","புதிய செய்தி · அரட்டை"));
+    }
+    @Override protected void onDestroy(){
+        if(events!=null)events.stop();notes.stop();calls.end(true);timer.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
     static final String[] QUOTES={
         "Never forget what Mom said.",
         "Made for every Indian home.",
@@ -34,7 +65,9 @@ public class MainActivity extends ShoppingUi {
     }
     @Override protected void onStart(){
         super.onStart();
-        started=true;alerts.nextAlertCheck=0;alerts.restoreAlerts();timer.post(tick);if(showOnStart&&!sharing)showWelcome();
+        started=true;events.start();if(!chats.thread.isEmpty())chats.refresh();
+        if(!me.isEmpty()&&!chats.people.handle().isEmpty())calls.check();
+        alerts.nextAlertCheck=0;alerts.restoreAlerts();timer.post(tick);if(showOnStart&&!sharing&&!calls.busy()&&pendingMic==null)showWelcome();
         showOnStart=false;
         sharing=false;
     }
@@ -47,7 +80,9 @@ public class MainActivity extends ShoppingUi {
         }
     }
     @Override protected void onStop(){
-        started=false;timer.removeCallbacks(tick);dismissWelcome();
+        started=false;timer.removeCallbacks(tick);dismissWelcome();notes.stop();
+        if(!calls.busy())events.stop();
+        if(chats.editor!=null)account.edit().putString("draft."+chats.thread,value(chats.editor)).apply();
         showOnStart=true;
         super.onStop();
     }
@@ -72,15 +107,21 @@ public class MainActivity extends ShoppingUi {
         quote.setGravity(Gravity.CENTER);
         quote.setTypeface(Typeface.create("serif",Typeface.ITALIC));
         quote.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        if(!compact&&motion()){
+            ArcCaption arc=put(welcome,new ArcCaption(this),5,false);
+            arc.getLayoutParams().height=dp(38);arc.setAlpha(0);
+            arc.animate().alpha(1).setStartDelay(540).setDuration(370).start();
+        }
         TextView credit=put(welcome,label("A product of Vyomantra Technologies",12,MUTED,false),compact?10:36,false);
         credit.setGravity(Gravity.CENTER);
         root.addView(welcome,new FrameLayout.LayoutParams(-1,-1));
+        if(!motion()){welcome.postDelayed(closeIntro,1450);return;}
         logo.setScaleX(.83f);logo.setScaleY(.83f);
         logo.animate().scaleX(1).scaleY(1).setDuration(390)
             .setInterpolator(new android.view.animation.OvershootInterpolator(1.4f)).start();
         quote.setAlpha(0);quote.setTranslationY(dp(10));
         quote.animate().alpha(1).translationY(0).setStartDelay(430).setDuration(280).start();
-        welcome.postDelayed(closeIntro,2550);
+        welcome.postDelayed(closeIntro,2050);
     }
 
     boolean ta;
@@ -96,7 +137,7 @@ public class MainActivity extends ShoppingUi {
     String undo;
     Button restore;
     static class Item {
-        String name, qty, unit, photo="",by="",pickedBy="";
+        String name, qty, unit, photo="",by="",pickedBy="",id=UUID.randomUUID().toString(),voice="";
         boolean picked;
         long time;
         Item(String n,String q,String u,boolean p){name=n; qty=q; unit=u; picked=p;}
@@ -139,7 +180,7 @@ public class MainActivity extends ShoppingUi {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         prefs=getSharedPreferences("shopping",MODE_PRIVATE);
-        cloud=new Cloud(this);
+        cloud=new Cloud(this);events=new FamilyEvents(cloud,this::changed);
         lang=prefs.getInt("language",prefs.getBoolean("ta",false)?1:0);ta=lang==1;
         dark=prefs.getBoolean("dark",(getResources().getConfiguration().uiMode&48)==32);
         palette();
@@ -158,7 +199,9 @@ public class MainActivity extends ShoppingUi {
         page.setFocusableInTouchMode(true);scroll.addView(page);
         root.getViewTreeObserver().addOnGlobalLayoutListener(this::fitSearch);
         nav=put(frame,line(false),0,false);
-        nav.setBackgroundColor(WHITE);nav.setPadding(dp(4),dp(5),dp(4),dp(5));
+        nav.setBackground(glass(WHITE,25));pad(nav,4,4);
+        ((LinearLayout.LayoutParams)nav.getLayoutParams()).setMargins(dp(8),dp(3),dp(8),dp(7));
+        if(motion())nav.setElevation(dp(5));
         showOnStart=getLastNonConfigurationInstance()==null;
         if(state!=null&&state.getString("owner","").equals(me)){
             alerts.permissionOwner=state.getString("permissionOwner","");
@@ -197,6 +240,7 @@ public class MainActivity extends ShoppingUi {
     @Override public void onBackPressed(){
         if(welcome!=null){dismissWelcome();return;}
         if(me.isEmpty()&&authMode!=LOGIN){authPage(LOGIN);return;}
+        if(!chats.thread.isEmpty()){screen(4);return;}
         if(!me.isEmpty()&&tab!=0){screen(0);return;}
         if(!me.isEmpty()&&viewingNotes){section(false);return;}
         if(!me.isEmpty()&&name!=null&&name.hasFocus()){page.requestFocus();hideMatches();return;}
@@ -205,6 +249,7 @@ public class MainActivity extends ShoppingUi {
     String basketDraft="",quantityDraft="";
     int draftUnit;
     void screen(int n){
+        chats.leave();
         keyboard(getCurrentFocus());timer.removeCallbacks(searchTask);
         if(tab==0&&name!=null&&!me.isEmpty()){
             basketDraft=name.getText().toString();quantityDraft=qty.getText().toString();draftUnit=unit.getSelectedItemPosition();
@@ -215,20 +260,21 @@ public class MainActivity extends ShoppingUi {
         page.requestFocus();scroll.scrollTo(0,0);
         nav.setVisibility(me.isEmpty()?View.GONE:View.VISIBLE);
         if(me.isEmpty()){loginScreen();return;}
-        String[] titles={home(),groups(),history(),profile()};
-        String[] glyphs={"basket","groups","history","profile"};
-        for(int i=0;i<4;i++){
+        String[] titles={home(),groups(),history(),profile(),chats.title()};
+        String[] glyphs={"basket","groups","history","profile","chat"};
+        for(int i:new int[]{0,4,1,2,3}){
             int index=i;
             Button b=put(nav,button(titles[i],n==i?SOFT:Color.TRANSPARENT,v->screen(index)),2,true);
             int tint=n==i?GREEN:MUTED;
             b.setTextColor(tint);b.setSelected(i==n);
             b.setCompoundDrawables(null,symbol(glyphs[i],tint,22),null,null);b.setCompoundDrawablePadding(dp(4));
-            pad(b,1,7);b.setMinHeight(dp(58));b.setTextSize(12);
+            pad(b,1,7);b.setMinHeight(dp(58));b.setTextSize(11);b.setMaxLines(1);b.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
         if(n==0){
             basket();
             if(!basketDraft.isEmpty()){name.setText(basketDraft);qty.setText(quantityDraft);unit.setSelection(draftUnit);}
-        }else if(n==1)rooms();else if(n==2)past();else settings();
+        }else if(n==1)rooms();else if(n==2)past();else if(n==4)chats.home();else settings();
+        pop(page);
         page.requestFocus();
     }
     interface Work{JSONObject run()throws Exception;}
@@ -269,6 +315,8 @@ public class MainActivity extends ShoppingUi {
             cloud.prefs.edit().remove("flow").apply();changePassword();
         }
         loadProfile();
+        if(started)events.start();
+        if(prefs.contains("contactLink"))screen(4);
         pending();
     }
     static final int LOGIN=0, REGISTER=1, RESET=2;
@@ -430,6 +478,9 @@ public class MainActivity extends ShoppingUi {
     }
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);incoming(i);}
     void incoming(Intent i){
+        if(CallService.END.equals(i.getAction())){if(calls.busy())confirm("End your call?","Disconnect this voice call.",()->calls.end(true));return;}
+        if(CallService.OPEN.equals(i.getAction())){showOnStart=false;dismissWelcome();if(calls.busy())calls.basket();else timer.post(()->calls.check());return;}
+        if(chats.people.incoming(i))return;
         if(alerts.openAlert(i))return;
         android.net.Uri u=i.getData();
         if(u!=null&&"com.vyomantra.momslist".equals(u.getScheme())&&"login".equals(u.getHost())&&"/callback".equals(u.getPath())&&me.isEmpty()){
@@ -557,7 +608,14 @@ public class MainActivity extends ShoppingUi {
     }
     final android.os.Handler timer=new android.os.Handler(android.os.Looper.getMainLooper());
     final Runnable tick=new Runnable(){public void run(){
-        if(started){sync();alerts.refreshAlerts();timer.postDelayed(this,9000);}
+        if(started){
+            sync();alerts.refreshAlerts();
+            if(!me.isEmpty()&&!chats.people.handle().isEmpty()){
+                if(!events.connected()&&!calls.busy())calls.check();
+                if(!chats.thread.isEmpty())chats.refresh();
+            }
+            timer.postDelayed(this,9000);
+        }
     }};
     void sync(){
         if(!started||me.isEmpty()||room.isEmpty()||loading||tab!=0||busy)return;
@@ -575,7 +633,7 @@ public class MainActivity extends ShoppingUi {
         });
     }
     void applySync(String user,String id,long rev,boolean dirty,String snapshot,JSONObject r){
-        loading=false;
+        loading=false;if(pendingSync){pendingSync=false;timer.post(()->sync());}
         if(isDestroyed()||!me.equals(user)||!cloud.uid().equals(user))return;
         String k="items."+id;
         long updated=r.optLong("rev",-1);
@@ -590,11 +648,19 @@ public class MainActivity extends ShoppingUi {
             Alerts.observe(this,user,account,id,groupTitle,updated,saved||r.optBoolean("mine"),rev,detail);
         }
         if(saved){
-            account.edit().putLong("rev."+id,updated)
+            account.edit().putLong("rev."+id,updated).putString("base."+id,snapshot)
                 .putBoolean("dirty."+id,!snapshot.equals(account.getString(k,"[]"))).apply();
         }
         if(!active)return;
         if(conflict){
+            String remote=r.optString("items","[]");
+            String merged=BasketMerge.merge(account.getString("base."+id,null),encode(),remote);
+            if(merged!=null){
+                undo=null;decode(merged);
+                account.edit().putString("base."+id,remote).putLong("rev."+id,updated)
+                    .putString(k,merged).putBoolean("dirty."+id,true).apply();
+                render();sync();return;
+            }
             archive("Unsynced copy · "+title,encode());
             tip("Another member edited this list. Your version is in History. Restore the items you want.");
         }
@@ -602,7 +668,7 @@ public class MainActivity extends ShoppingUi {
             if(!dirty&&account.getBoolean("dirty."+id,false)){sync();return;}
             if(!dirty&&rev>=0&&!r.optBoolean("mine")&&!account.getBoolean("alerts",false))tip("Shopping list updated");
             undo=null;decode(r.optString("items","[]"));
-            account.edit().putLong("rev."+id,updated).putBoolean("dirty."+id,false).putString(k,encode()).apply();
+            account.edit().putLong("rev."+id,updated).putBoolean("dirty."+id,false).putString("base."+id,encode()).putString(k,encode()).apply();
             render();
         }
         boolean pending=account.getBoolean("dirty."+id,false);
@@ -746,6 +812,8 @@ public class MainActivity extends ShoppingUi {
         setting(card(page,8,0),"lock",tr("Change password|கடவுச்சொல்லை மாற்று|पासवर्ड बदलें|ಪಾಸ್‌ವರ್ಡ್ ಬದಲಿಸಿ|పాస్‌వర్డ్ మార్చు|പാസ്‌വേഡ് മാറ്റുക"),"",null,v->changePassword());
         Button logout=action(tr("Sign out|வெளியேறு|लॉग आउट|ಲಾಗ್ ಔಟ್|లాగ్ అవుట్|ലോഗ് ഔട്ട്"),Color.TRANSPARENT,v->confirm("Sign out?","Local lists stay on this phone for your next sign-in.",()->{
             if(busy||loading){tip("Please wait for sync to finish.");return;}
+            if(calls.busy()){tip("End the call before signing out.");return;}
+            events.stop();calls.end(false);chats.leave();chats.directory=new JSONObject();pendingMic=null;
             Alerts.stop(this);alerts.permissionOwner="";
             String token=cloud.prefs.getString("access","");
             cloud.prefs.edit().clear().apply();
@@ -757,6 +825,12 @@ public class MainActivity extends ShoppingUi {
     final AlertOptions alerts=new AlertOptions(this);
     @Override public void onRequestPermissionsResult(int code,String[] p,int[] g){
         super.onRequestPermissionsResult(code,p,g);
+        if(code==214){
+            Runnable action=pendingMic;pendingMic=null;
+            if(action!=null&&!me.isEmpty()&&g.length>0&&g[0]==0)action.run();
+            else tip("Microphone permission is needed for voice.");
+            return;
+        }
         alerts.permissionResult(code,g);
     }
     void loadProfile(){
@@ -779,7 +853,9 @@ public class MainActivity extends ShoppingUi {
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
-        if(result!=RESULT_OK||data==null||data.getData()==null||me.isEmpty())return;
+        if(result!=RESULT_OK||data==null||me.isEmpty())return;
+        if(code==People.PHONE||code==People.EMAIL||code==People.SCAN){chats.people.result(code,data);return;}
+        if(data.getData()==null)return;
         android.net.Uri uri=data.getData();String who=me,sourceRoom=room;Dialog original=composer;
         if(!"content".equals(uri.getScheme()))return;
         Cloud.IO.execute(()->{
@@ -797,6 +873,7 @@ public class MainActivity extends ShoppingUi {
                 String payload=android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP);
                 runOnUiThread(()->{if(isDestroyed()||!who.equals(me))return;
                     if(code==71)setProfile(payload);
+                    else if(code==73)chats.photo(payload);
                     else if(code==72&&original==composer&&original!=null&&room.equals(sourceRoom)){draftPhoto=payload;showAttachment();}
                 });
             }catch(Exception e){runOnUiThread(()->tip("Choose a smaller JPEG or PNG photo."));}
@@ -1049,12 +1126,14 @@ public class MainActivity extends ShoppingUi {
         LinearLayout top=put(basketHeader,line(false),0,false);
         ImageView logo=put(top,new ImageView(this),0,false);square(logo,32);logo.setImageResource(R.drawable.basket);
         serif(put(top,label("Mom’s List",19,INK,true),9,true));
+        if(!room.isEmpty())put(top,iconButton("chat","Group chat",GREEN,v->chats.group(room,title)),0,false);
         shareIcon=put(top,iconButton("share",tr("Share|பகிர்|साझा करें|ಹಂಚಿಕೊಳ್ಳಿ|పంచుకోండి|പങ്കിടുക"),GREEN,v->share()),0,false);
         put(top,iconButton("more",t("List options","பட்டியல் விருப்பங்கள்"),INK,v->listMenu()),0,false);
         if(!room.isEmpty()){
             status=put(basketHeader,label("Syncing…",13,MUTED,false),5,false);status.setOnClickListener(v->sync());
         }
         LinearLayout header=put(basketHeader,line(false),12,false);
+        header.setBackground(glass(SOFT,20));pad(header,12,3);
         LinearLayout titleBox=put(header,line(false),0,true);
         TextView listTitle=serif(put(titleBox,label(room.isEmpty()?myList():title,27,INK,true),0,false));
         listTitle.setMaxLines(2);listTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -1081,7 +1160,7 @@ public class MainActivity extends ShoppingUi {
     }
     String encode(){
         JSONArray all=new JSONArray();
-        for(Item i:items)all.put(new JSONArray().put(i.name).put(i.qty).put(i.unit).put(i.picked).put(i.photo).put(i.by).put(i.pickedBy).put(i.time));
+        for(Item i:items)all.put(new JSONArray().put(i.name).put(i.qty).put(i.unit).put(i.picked).put(i.photo).put(i.by).put(i.pickedBy).put(i.time).put(i.id).put(i.voice));
         return all.toString();
     }
     void decode(String json){
@@ -1091,7 +1170,7 @@ public class MainActivity extends ShoppingUi {
             for(int n=0;n<all.length();n++){
                 JSONArray a=all.getJSONArray(n);
                 Item it=new Item(a.getString(0),a.getString(1),a.getString(2),a.getBoolean(3));
-                it.photo=a.optString(4,"");it.by=a.optString(5,"");it.pickedBy=a.optString(6,"");it.time=a.optLong(7,0);loaded.add(it);
+                it.photo=a.optString(4,"");it.by=a.optString(5,"");it.pickedBy=a.optString(6,"");it.time=a.optLong(7,0);it.id=BasketMerge.id(a,n);it.voice=a.optString(9,"");loaded.add(it);
             }
             items.clear();items.addAll(loaded);
         }catch(JSONException e){tip(t("Could not read saved list.","பட்டியலைத் திறக்க முடியவில்லை."));}
@@ -1120,7 +1199,7 @@ public class MainActivity extends ShoppingUi {
         if(!valid(name,qty)||!groupReady())return;
         undo=encode();
         Item item=new Item(value(name),amount(qty),unit.getSelectedItem().toString(),false);
-        item.by=author();items.add(item);
+        item.by=author();items.add(item);animatedId=item.id;
         if(!save())return;
         keyboard(getCurrentFocus());page.requestFocus();name.setText("");qty.setText("");unit.setSelection(0);
         scroll.scrollTo(0,0);
@@ -1132,7 +1211,8 @@ public class MainActivity extends ShoppingUi {
         counter.setText(total==0?"":(lang==0?count+" of "+total+" picked":count+" / "+total));
         counter.setVisibility(total==0?View.GONE:View.VISIBLE);
         bar.setVisibility(total==0?View.GONE:View.VISIBLE);
-        bar.setMax(Math.max(1,total));bar.setProgress(count);
+        bar.setMax(Math.max(1,total));
+        if(android.os.Build.VERSION.SDK_INT>=24)bar.setProgress(count,motion());else bar.setProgress(count);
         shareIcon.setVisibility(items.isEmpty()?View.GONE:View.VISIBLE);
         tools.setVisibility(items.isEmpty()&&undo==null?View.GONE:View.VISIBLE);
         finishButton.setVisibility(total==0||viewingNotes?View.GONE:View.VISIBLE);
@@ -1163,6 +1243,7 @@ public class MainActivity extends ShoppingUi {
             for(Item i:items){
                 if(i.picked!=picked||i.unit.equals("note"))continue;
                 LinearLayout row=put(rows,line(false),8,false);
+                if(i.id.equals(animatedId)){pop(row);animatedId="";}
                 row.setBackground(border(picked?WASH:WHITE,EDGE,16));pad(row,6,5);
                 CheckBox box=put(row,new CheckBox(this),0,true);
                 String details=i.qty+" "+i.unit;
@@ -1177,10 +1258,24 @@ public class MainActivity extends ShoppingUi {
                 box.setButtonTintList(null);
                 box.setButtonDrawable(symbol(picked?"picked":"unpicked",picked?GREEN:MUTED,25));
                 box.setPadding(dp(6),dp(4),dp(4),dp(4));
-                box.setOnClickListener(v->{undo=encode();i.picked=box.isChecked();i.pickedBy=i.picked?author():"";save();});
+                box.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);animatedId=i.id;undo=encode();i.picked=box.isChecked();i.pickedBy=i.picked?author():"";save();});
+                put(row,iconButton(i.voice.isEmpty()?"mic":"play",i.voice.isEmpty()?"Record note for "+i.name:"Play note for "+i.name,
+                    i.voice.isEmpty()?MUTED:GREEN,v->{
+                        if(i.voice.isEmpty())recordFor(i);else MainActivity.this.notes.play(i.voice);
+                    }),0,false);
                 put(row,iconButton("edit",t("Edit ","திருத்து ")+i.name,MUTED,v->edit(i)),3,false);
             }
         }
+    }
+    void recordFor(Item i){
+        String owner=me,id=i.id,current=room;
+        notes.record(i.name,s->{
+            if(!owner.equals(me)||!current.equals(room))return;
+            for(Item product:items)if(product.id.equals(id)){
+                undo=encode();product.voice=s;animatedId=id;save();return;
+            }
+            tip("This product has been removed.");
+        });
     }
     void edit(Item i){
         LinearLayout panel=line(true);panel.setPadding(dp(20),dp(8),dp(20),0);
@@ -1188,6 +1283,11 @@ public class MainActivity extends ShoppingUi {
         EditText q=put(panel,input(tr("Quantity|அளவு|मात्रा|ಪ್ರಮಾಣ|పరిమాణం|അളവ്"),i.qty),6,false);
         q.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
         Spinner u=put(panel,units(i.unit),4,false);
+        if(!i.voice.isEmpty()){
+            put(panel,link("Remove voice note",v->{
+                if(items.contains(i)){undo=encode();i.voice="";save();v.setVisibility(View.GONE);}
+            }),7,false);
+        }
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(tr("Edit item|பொருளைத் திருத்து|सामान बदलें|ವಸ್ತು ತಿದ್ದು|వస్తువును మార్చు|സാധനം തിരുത്തുക")).setView(panel)
             .setNegativeButton(tr("Cancel|ரத்து|रद्द करें|ರದ್ದು|రద్దు|റദ്ദാക്കുക"),null).setNeutralButton(tr("Delete|நீக்கு|हटाएँ|ಅಳಿಸಿ|తొలగించు|നീക്കുക"),(d,w)->{
                 undo=encode();items.remove(i);save();
