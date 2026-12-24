@@ -23,6 +23,7 @@ final class AudioPeer implements PeerConnection.Observer {
         try{
             if(!initialized){
                 PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context.getApplicationContext()).createInitializationOptions());
+                Logging.enableLogToDebugOutput(Logging.Severity.LS_ERROR);
                 initialized=true;
             }
             // Each call owns one audio engine. Defer device I/O until ICE actually connects.

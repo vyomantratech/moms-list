@@ -192,15 +192,18 @@ public final class AlertChecks extends Instrumentation {
         String[] result={""};
         AudioPeer[] pair=new AudioPeer[2];
         runOnMainSync(()->{
+            android.util.Log.i("MLAudio","Starting offer");
             pair[0]=new AudioPeer(new AudioPeer.Listener(){
                 public void failed(String error){result[0]=error;ready.countDown();}
                 public void connected(){}
                 public void description(String offer){
                     if(!offer.contains("m=audio")||offer.contains("m=video")){failed("Expected audio only");return;}
+                    android.util.Log.i("MLAudio","Starting answer");
                     pair[1]=new AudioPeer(new AudioPeer.Listener(){
                         public void failed(String error){result[0]=error;ready.countDown();}
                         public void connected(){}
                         public void description(String answer){
+                            android.util.Log.i("MLAudio","Applying answer");
                             pair[0].answer(answer,()->{
                                 result[0]=answer.contains("m=audio")?"OK":"Missing audio";
                                 ready.countDown();
@@ -213,6 +216,7 @@ public final class AlertChecks extends Instrumentation {
             pair[0].start(target,null);
         });
         ready.await(18,java.util.concurrent.TimeUnit.SECONDS);
+        android.util.Log.i("MLAudio","Closing audio peers");
         runOnMainSync(()->{for(AudioPeer p:pair)if(p!=null)p.close();});
         expect("OK".equals(result[0]),"WebRTC audio-only offer and answer on emulator "+result[0]);
     }

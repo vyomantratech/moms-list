@@ -270,6 +270,13 @@ public class MainActivity extends ShoppingUi {
             b.setTextColor(tint);b.setSelected(i==n);
             b.setCompoundDrawables(null,symbol(glyphs[i],tint,22),null,null);b.setCompoundDrawablePadding(dp(4));
             pad(b,1,7);b.setMinHeight(dp(58));b.setTextSize(11);b.setMaxLines(1);b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            b.setContentDescription(titles[i]);
+            if(lang!=0){
+                float width=(getResources().getDisplayMetrics().widthPixels-dp(38))/5f;
+                float wanted=b.getPaint().measureText(titles[i]);
+                if(wanted>width)b.setTextScaleX(Math.max(.76f,width/wanted));
+                if(wanted*.76f>width)b.setMaxLines(2);
+            }
         }
         if(n==0){
             basket();
