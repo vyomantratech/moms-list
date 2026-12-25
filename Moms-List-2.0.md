@@ -8,9 +8,9 @@ Amma adds tomatoes to the family basket and leaves a voice note describing how r
 
 ## Test the alpha
 
-All three CI jobs passed for the previous alpha06 revision (build 14). The artifacts below remain the latest verified links until the updated polish build completes. Firebase configuration is included.
+All three CI jobs passed for the polished alpha06 revision (build 14). The artifacts below are the latest verified build and include Firebase configuration.
 
-[**Download the Android ZIP**](https://github.com/vyomantratech/moms-list/actions/runs/51735360503/artifacts/17829115668) · [Emulator screenshots](https://github.com/vyomantratech/moms-list/actions/runs/51735360503/artifacts/17829392308) · [Matching website files](https://github.com/vyomantratech/moms-list/actions/runs/51735360503/artifacts/17828138258) · [Unsigned AAB](https://github.com/vyomantratech/moms-list/actions/runs/51735360503/artifacts/17828312893) · [Build results](https://github.com/vyomantratech/moms-list/actions/runs/51735360503)
+[**Download the Android ZIP**](https://github.com/vyomantratech/moms-list/actions/runs/51754951355/artifacts/17835543913) · [Emulator screenshots](https://github.com/vyomantratech/moms-list/actions/runs/51754951355/artifacts/17836438476) · [Matching website files](https://github.com/vyomantratech/moms-list/actions/runs/51754951355/artifacts/17836216902) · [Unsigned AAB](https://github.com/vyomantratech/moms-list/actions/runs/51754951355/artifacts/17835478685) · [Build results](https://github.com/vyomantratech/moms-list/actions/runs/51754951355)
 
 Use two phones, two test accounts and the same `app-debug.apk` from the ZIP. Sign in to GitHub to download it. If a different debug certificate prevents an update, save any important lists before removing an older build. Uninstalling clears local data.
 
@@ -68,7 +68,7 @@ The centre **+** opens **New list for…**. Choosing **My lists** keeps the new 
 - New Google accounts choose a permanent username during their first profile setup; existing accounts keep their usernames. Use 3–24 letters, digits or underscores, starting with a letter. Long-press a contact and choose **Name on this phone** for a private nickname.
 - Contact discovery is optional. Matching sends a hash of one selected detail and requires a verified email address or phone number. Treat that hash as sensitive. The app does not upload the full address book.
 - The app asks for microphone access when recording or calling. It saves voice messages for playback and does not record calls.
-- Calls use direct WebRTC with STUN. Restrictive networks can prevent a connection. A TURN relay may still be needed on restrictive networks. Alpha06 includes optional FCM push, subject to [FCM setup](android/FCM_SETUP.md). While the app is open, incoming calls can ring and outgoing calls have a short repeating ringback cadence. The audio timer begins only on connected media; see [calling tests](android/CALLING_TEST.md). Online locked-screen/closed-app calls are a required physical-phone test once push is configured. It cannot guarantee delivery when force-stopped, offline or permissions are denied. Regular Android background checks can take 15 minutes or longer.
+- Calls use direct WebRTC with STUN. Restrictive networks can prevent a connection. Optional TURN support is included but disabled without authorized relay configuration. Retest the fixed direct-call polling first; restrictive networks may still require the relay. Alpha06 includes optional FCM push, subject to [FCM setup](android/FCM_SETUP.md). While the app is open, incoming calls can ring and outgoing calls have a short repeating ringback cadence. The audio timer begins only on connected media; see [calling tests](android/CALLING_TEST.md). Online locked-screen/closed-app calls are a required physical-phone test once push is configured. It cannot guarantee delivery when force-stopped, offline or permissions are denied. Regular Android background checks can take 15 minutes or longer.
 - Keep private keys and server tokens out of the APK, repository and logs. Use test data during the pilot.
 
 ## Founder artwork
@@ -96,15 +96,15 @@ Group calls, video, budget tracking and paid infrastructure are deferred.
 
 | Check | Result | Scope |
 | --- | --- | --- |
-| [Android 13 emulator](https://github.com/vyomantratech/moms-list/actions/runs/51735360503) | Passed | Sign-in screens, terms, shopping and note UI, system light/dark and palette selection, local persistence and Tamil |
-| Android 16 emulator | Passed | Original photo byte/rotation/size tests, terms and profile setup, branded dialogs, info headers, sliding indicator, invitation handoff, offline notifications, one-shot push actions, no persistent Undo, and separate networked candidate-bearing WebRTC offer/answer |
+| [Android 13 emulator](https://github.com/vyomantratech/moms-list/actions/runs/51754951355) | Passed | Sign-in screens, terms, shopping and note UI, system light/dark and palette selection, local persistence and Tamil |
+| Android 16 emulator | Passed | Original photo byte/rotation/size tests, terms and profile setup, branded dialogs, info headers, sliding indicator, invitation handoff, offline notifications, one-shot push actions, default alert preferences, compact Profile/Groups, call motion, real voice-note playback progress/pause/completion, no persistent Undo, and separate networked candidate-bearing WebRTC offer/answer |
 | APK and unsigned AAB | Passed | Build 14, API 36, Firebase client configuration verified, 16 KB native library and ZIP alignment checks |
 | [Database checks](supabase/tests/) | Passed in rollback tests | Contact consent, member access, list boundaries, replies, reactions, unread state, private media, blocking and daily call limits; staged private FCM queue and authorization |
 | Live invitation domain | Passed for prior APK | Team deployed the matching web bundle, HTTP 200 returned for association, join and delete-account, and user confirmed invite links work. New debug builds may have a different signer. |
 | FCM live sender | Passed targeted test | Private queue, service credential, webhook HTTP 200 and one locked-screen message alert verified 25 December. Genuine call alerts remain to be tested. |
 | Two physical phones | Pending | Two-way audio quality, Bluetooth routing, real background delivery and cross-network syncing |
 
-The [tested app source](https://github.com/vyomantratech/moms-list/tree/73578fd1fb988c6d669ac7d76e778735ad75cc51) and [preview artifacts](https://github.com/vyomantratech/moms-list/actions/runs/51735360503) belong together. If you use a later build, take its website package from the same run. Preserve other required certificate fingerprints.
+The [tested app source](https://github.com/vyomantratech/moms-list/tree/c7e3e234e7166f518845f5b33a1606128a25fa7a) and [preview artifacts](https://github.com/vyomantratech/moms-list/actions/runs/51754951355) belong together. If you use a later build, take its website package from the same run. Preserve other required certificate fingerprints.
 
 ## Engineering handoff
 

@@ -1,6 +1,6 @@
 # Mom’s List — Google Play release readiness
 
-Reviewed 25 December 2026 for alpha06 (build 14). All three [CI jobs](https://github.com/vyomantratech/moms-list/actions/runs/51735360503) passed; this is a test candidate, not an approved Play release.
+Reviewed 25 December 2026 for alpha06 (build 14). All three [CI jobs](https://github.com/vyomantratech/moms-list/actions/runs/51754951355) passed; this is a test candidate, not an approved Play release.
 
 ## Before testing
 
