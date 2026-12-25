@@ -20,7 +20,7 @@ final class VoiceNotes {
     private File file;
     private Dialog dialog;
     private long start;
-    private boolean locked,prepared,completed;
+    private boolean locked,prepared,completed,playRequested;
     private final Handler ticks=new Handler(Looper.getMainLooper());
     VoiceNotes(MainActivity owner){a=owner;}
     static final class Meter extends View {
@@ -37,7 +37,7 @@ final class VoiceNotes {
         }
     }
     void stop(){
-        ticks.removeCallbacksAndMessages(null);playId++;requested="";prepared=completed=false;
+        ticks.removeCallbacksAndMessages(null);playId++;requested="";prepared=completed=playRequested=false;
         if(active!=null){active.paint(false);active.seek.setProgress(0);active.seek.setEnabled(false);active.clock.setText("Voice note");active.speed.setText("1×");active.speed.setEnabled(false);active=null;}
         if(recorder!=null){
             try{recorder.stop();}catch(Exception ignored){}
@@ -157,7 +157,9 @@ final class VoiceNotes {
             if(!a.started||!active.button.isAttachedToWindow()){detachPlayer();return;}
             try{
                 active.update();
-                if(player!=null&&player.isPlaying())ticks.postDelayed(this,a.motion()?120L:240L);
+                // MediaPlayer.isPlaying() can briefly lag start() on a busy device.
+                // Keep polling while play is requested; position still comes only from the player.
+                if(player!=null&&playRequested&&!completed)ticks.postDelayed(this,a.motion()?120L:240L);
             }catch(RuntimeException e){stop();a.tip("Playback failed");}
         }
     };
@@ -186,7 +188,7 @@ final class VoiceNotes {
             n=Math.max(0,Math.min(n,duration));
             seek.setMax(Math.max(duration,1));seek.setEnabled(true);
             if(!scrubbing){seek.setProgress(n);showTime(n,duration);}
-            paint(player.isPlaying());
+            paint(playRequested&&!completed);
             String speedText=rate==1?"1×":rate==2?"2×":"1.5×";
             if(!speedText.contentEquals(speed.getText()))speed.setText(speedText);
             speed.setEnabled(true);
@@ -211,8 +213,8 @@ final class VoiceNotes {
             if(active==r&&player!=null){
                 if(!prepared)return;
                 try{
-                    if(player.isPlaying())player.pause();
-                    else{if(completed){completed=false;player.seekTo(0);}player.start();}
+                    if(playRequested){playRequested=false;player.pause();}
+                    else{if(completed){completed=false;player.seekTo(0);}playRequested=true;player.start();}
                     refreshPlayback();
                 }catch(RuntimeException e){stop();a.tip("Playback failed");}
                 return;
@@ -225,7 +227,9 @@ final class VoiceNotes {
             load.request(data->{
                 if(seq!=playId||!id.equals(requested))return;
                 requested="";
-                if(!r.button.isAttachedToWindow()||a.calls.busy()||!a.started)return;
+                if(!r.button.isAttachedToWindow()||a.calls.busy()||!a.started){
+                    android.util.Log.i("MLAudio","Voice note load discarded: row detached or activity unavailable");return;
+                }
                 startPlayer(r,data);
             });
         }),0,false);
@@ -248,7 +252,7 @@ final class VoiceNotes {
         r.speed=a.put(bottom,a.link("1×",b->{
             if(player==null||active!=r||!prepared)return;
             try{
-                boolean playing=player.isPlaying();float rate=r.rate==1?1.5f:r.rate==1.5f?2f:1f;
+                boolean playing=playRequested;float rate=r.rate==1?1.5f:r.rate==1.5f?2f:1f;
                 player.setPlaybackParams(player.getPlaybackParams().setSpeed(rate));
                 if(!playing)player.pause();
                 r.rate=rate;refreshPlayback();
@@ -266,21 +270,28 @@ final class VoiceNotes {
             if(data.length()>180000)throw new IOException();
             file=File.createTempFile("play-",".m4a",a.getCacheDir());
             try(FileOutputStream out=new FileOutputStream(file)){out.write(Base64.decode(data,Base64.DEFAULT));}
-            player=new MediaPlayer();player.setDataSource(file.getPath());
-            active=row;prepared=completed=false;
+            player=new MediaPlayer();
+            // File descriptor avoids private-cache pathname access differences in platform media services.
+            try(FileInputStream in=new FileInputStream(file)){player.setDataSource(in.getFD());}
+            active=row;prepared=completed=playRequested=false;
             player.setOnPreparedListener(v->{
                 if(v!=player)return;
-                if(active==null||!active.button.isAttachedToWindow()||!a.started||a.calls.busy()){stop();return;}
-                try{prepared=true;v.start();refreshPlayback();}
-                catch(RuntimeException e){stop();a.tip("Playback failed");}
+                if(active==null||!active.button.isAttachedToWindow()||!a.started||a.calls.busy()){
+                    android.util.Log.i("MLAudio","Voice note prepared after row/activity became unavailable");stop();return;
+                }
+                try{
+                    prepared=true;playRequested=true;v.start();
+                    android.util.Log.i("MLAudio","Voice note prepared durationMs="+v.getDuration());
+                    refreshPlayback();
+                }catch(RuntimeException e){android.util.Log.w("MLAudio","Voice note start failed");stop();a.tip("Playback failed");}
             });
             player.setOnSeekCompleteListener(v->{if(v==player&&prepared&&!completed)refreshPlayback();});
             player.setOnCompletionListener(v->{
-                if(v==player){completed=true;ticks.removeCallbacks(playbackTick);if(active!=null)active.update();}
+                if(v==player){completed=true;playRequested=false;ticks.removeCallbacks(playbackTick);if(active!=null)active.update();}
             });
-            player.setOnErrorListener((v,w,x)->{if(v==player){stop();a.tip("Playback failed");}return true;});
+            player.setOnErrorListener((v,w,x)->{if(v==player){android.util.Log.w("MLAudio","Voice note player error "+w+"/"+x);stop();a.tip("Playback failed");}return true;});
             player.prepareAsync();
-        }catch(Exception e){stop();row.clock.setText("Tap to retry");a.tip("Couldn't play this note.");}
+        }catch(Exception e){android.util.Log.w("MLAudio","Voice note preparation failed: "+e.getClass().getSimpleName());stop();row.clock.setText("Tap to retry");a.tip("Couldn't play this note.");}
     }
     void play(String data){
         if(a.calls.busy()){a.tip("Finish your call before playing a note.");return;}

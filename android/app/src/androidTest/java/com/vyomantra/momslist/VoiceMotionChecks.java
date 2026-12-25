@@ -7,11 +7,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import android.util.Base64;
 
-/** Disposable-device test. The fixture is a short silent PCM stream, never a real voice recording. */
+/** Disposable-device test. The fixture is four seconds of silent AAC in an M4A container. */
 final class VoiceMotionChecks {
     private static VoiceNotes.Timeline timeline(View v){
         if(v instanceof VoiceNotes.Timeline)return (VoiceNotes.Timeline)v;
@@ -23,6 +20,13 @@ final class VoiceMotionChecks {
         }
         return null;
     }
+    // Capture assertion errors on the test thread; a failed test must not crash
+    // the main Android looper and erase the instrumentation report.
+    private static void onMain(AlertChecks test,Runnable action){
+        Throwable[] failure={null};
+        test.runOnMainSync(()->{try{action.run();}catch(Throwable e){failure[0]=e;}});
+        if(failure[0]!=null)throw new AssertionError("Voice/call motion check failed",failure[0]);
+    }
     static void run(AlertChecks test)throws Exception{
         MainActivity a=test.app;
         Dialog[] sheet=new Dialog[1];
@@ -31,7 +35,7 @@ final class VoiceMotionChecks {
         VoiceNotes.Timeline[] position=new VoiceNotes.Timeline[1];
         int[] clicks={0},paused={0};
         try{
-            test.runOnMainSync(()->{
+            onMain(test,()->{
                 LinearLayout p=a.line(true);
                 pulse[0]=new CallMotion.IncomingPulse(a);
                 p.addView(pulse[0],new LinearLayout.LayoutParams(a.dp(156),a.dp(156)));
@@ -41,14 +45,14 @@ final class VoiceMotionChecks {
                 sheet[0]=new Dialog(a);sheet[0].setContentView(p);sheet[0].show();pulse[0].resume();
             });
             test.waitForIdleSync();SystemClock.sleep(200);
-            test.runOnMainSync(()->{
+            onMain(test,()->{
                 test.expect(pulse[0].pulsing()==a.motion(),"Incoming avatar pulse follows animation setting");
                 long now=SystemClock.uptimeMillis();
                 MotionEvent down=MotionEvent.obtain(now,now,MotionEvent.ACTION_DOWN,action[0].getWidth()/2f,action[0].getHeight()/2f,0);
                 action[0].dispatchTouchEvent(down);down.recycle();
             });
             SystemClock.sleep(180);
-            test.runOnMainSync(()->{
+            onMain(test,()->{
                 test.expect(a.motion()?action[0].getScaleX()<.99f:action[0].getScaleX()==1f,"Call button press honors reduced motion");
                 long now=SystemClock.uptimeMillis();
                 MotionEvent cancel=MotionEvent.obtain(now,now,MotionEvent.ACTION_CANCEL,0f,0f,0);
@@ -58,50 +62,72 @@ final class VoiceMotionChecks {
                 sheet[0].dismiss();
                 test.expect(!pulse[0].pulsing(),"Incoming pulse does not survive detach");
                 LinearLayout p=a.line(true);
-                play[0]=a.notes.inline(p,"voice-motion-fixture",done->done.send(silentWave()));
+                play[0]=a.notes.inline(p,"voice-motion-fixture",done->done.send(SILENT_AAC));
                 position[0]=timeline(p);
                 sheet[0]=new Dialog(a);sheet[0].setContentView(p);sheet[0].show();
                 test.expect(position[0]!=null&&!position[0].isEnabled(),"Voice timeline waits for actual media");
-                play[0].performClick();
             });
-            for(int i=0;i<40;i++){
+            // show() adds a window, but its contents attach on the next traversal.
+            // A real user cannot tap before attachment; do not bypass the app's guard.
+            test.waitForIdleSync();
+            final boolean[] attached={false};
+            for(int i=0;i<50&&!attached[0];i++){
+                SystemClock.sleep(100);
+                onMain(test,()->attached[0]=play[0].isAttachedToWindow()&&position[0].isAttachedToWindow()&&a.started&&!a.calls.busy());
+            }
+            test.expect(attached[0],"Voice note view attached before user clicks");
+            onMain(test,()->test.expect(play[0].performClick(),"Tap actual voice player"));
+            for(int i=0;i<100;i++){
                 SystemClock.sleep(100);
                 final boolean[] advanced={false};
-                test.runOnMainSync(()->advanced[0]=position[0].isEnabled()&&position[0].getProgress()>150);
+                onMain(test,()->advanced[0]=position[0].isEnabled()&&position[0].getProgress()>150&&position[0].getProgress()<position[0].getMax()&&"Pause voice note".contentEquals(play[0].getContentDescription()));
                 if(advanced[0])break;
             }
-            test.runOnMainSync(()->{
-                test.expect(position[0].isEnabled()&&position[0].getProgress()>150,"Voice progress advances from the actual player");
+            onMain(test,()->{
+                test.expect(position[0].isEnabled()&&position[0].getProgress()>150&&position[0].getProgress()<position[0].getMax()
+                    &&"Pause voice note".contentEquals(play[0].getContentDescription()),
+                    "Voice progress advances from actual player (enabled="+position[0].isEnabled()+", position="+position[0].getProgress()
+                    +"/"+position[0].getMax()+", button="+play[0].getContentDescription()+")");
                 play[0].performClick();paused[0]=position[0].getProgress();
             });
             SystemClock.sleep(450);
-            test.runOnMainSync(()->{
+            onMain(test,()->{
                 test.expect(position[0].getProgress()==paused[0],"Paused voice timeline stays still");
                 play[0].performClick();
             });
             final boolean[] finished={false};
-            for(int i=0;i<50&&!finished[0];i++){
+            for(int i=0;i<100&&!finished[0];i++){
                 SystemClock.sleep(100);
-                test.runOnMainSync(()->finished[0]=position[0].getProgress()==position[0].getMax()&&"Play voice note".contentEquals(play[0].getContentDescription()));
+                onMain(test,()->finished[0]=position[0].getProgress()==position[0].getMax()&&"Play voice note".contentEquals(play[0].getContentDescription()));
             }
             test.expect(finished[0],"Completed voice note stops exactly at its duration");
-            test.runOnMainSync(()->{a.notes.detachPlayer();test.expect(position[0].getProgress()==0&&!position[0].isEnabled(),"Detached voice player resets timeline");});
+            onMain(test,()->{a.notes.detachPlayer();test.expect(position[0].getProgress()==0&&!position[0].isEnabled(),"Detached voice player resets timeline");});
         }finally{
-            test.runOnMainSync(()->{
+            onMain(test,()->{
                 a.notes.stop();
                 if(pulse[0]!=null)pulse[0].pause();
                 if(sheet[0]!=null)sheet[0].dismiss();
             });
         }
     }
-    private static String silentWave(){
-        // 3 seconds, mono 8 kHz, signed 16-bit PCM silence; Android detects WAVE from the header.
-        int rate=8000,size=3*rate*2;
-        ByteBuffer b=ByteBuffer.allocate(44+size).order(ByteOrder.LITTLE_ENDIAN);
-        b.put(new byte[]{'R','I','F','F'}).putInt(36+size).put(new byte[]{'W','A','V','E'});
-        b.put(new byte[]{'f','m','t',' '}).putInt(16).putShort((short)1).putShort((short)1)
-            .putInt(rate).putInt(rate*2).putShort((short)2).putShort((short)16);
-        b.put(new byte[]{'d','a','t','a'}).putInt(size);
-        return Base64.encodeToString(b.array(),Base64.NO_WRAP);
-    }
+    // Generated silence, 4s/16 kHz mono AAC. No external music or voice material.
+    private static final String SILENT_AAC=
+        "AAAAHGZ0eXBNNEEgAAACAE00QSBpc29taXNvMgAAA/ptb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAPoAABAAABAAAAAAAA" +
+        "AAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAADJXRy" +
+        "YWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAAPoAAAAAAAAAAAAAAAAQEAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAA" +
+        "AAAAAAAAAEAAAAAAAAAAAAAAAAAAACRlZHRzAAAAHGVsc3QAAAAAAAAAAQAAD6AAAAQAAAEAAAAAAp1tZGlhAAAAIG1kaGQAAAAA" +
+        "AAAAAAAAAAAAAD6AAAD+AFXEAAAAAAAtaGRscgAAAAAAAAAAc291bgAAAAAAAAAAAAAAAFNvdW5kSGFuZGxlcgAAAAJIbWluZgAA" +
+        "ABBzbWhkAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMdXJsIAAAAAEAAAIMc3RibAAAAGpzdHNkAAAAAAAAAAEA" +
+        "AABabXA0YQAAAAAAAAABAAAAAAAAAAAAAQAQAAAAAD6AAAAAAAA2ZXNkcwAAAAADgICAJQABAASAgIAXQBUAAAAAAE4gAAACGQWA" +
+        "gIAFFAhW5QAGgICAAQIAAAAgc3R0cwAAAAAAAAACAAAAPwAABAAAAAABAAACAAAAABxzdHNjAAAAAAAAAAEAAAABAAAAQAAAAAEA" +
+        "AAEUc3RzegAAAAAAAAAAAAAAQAAAABUAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAE" +
+        "AAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAA" +
+        "BAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAA" +
+        "AAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAUc3RjbwAAAAAAAAABAAAEJgAAABpz" +
+        "Z3BkAQAAAHJvbGwAAAACAAAAAf//AAAAHHNiZ3AAAAAAcm9sbAAAAAEAAABAAAAAAQAAAGF1ZHRhAAAAWW1ldGEAAAAAAAAAIWhk" +
+        "bHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALGlsc3QAAAAkqXRvbwAAABxkYXRhAAAAAQAAAABMYXZmNjEuNy4xMDMAAAAI" +
+        "ZnJlZQAAARltZGF03gIATGF2YzYxLjE5LjEwMQACMEAOARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEY" +
+        "IAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcB" +
+        "GCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAH" +
+        "ARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAH";
 }
