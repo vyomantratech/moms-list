@@ -181,6 +181,48 @@ public final class AlertChecks extends Instrumentation {
             expect(app.page.getTranslationX()==0&&app.page.getTranslationY()==0&&app.page.getAlpha()==1,"Page transition finishes fully visible");
         });
     }
+    void googleProfileSetup(Cloud cloud){
+        runOnMainSync(()->{
+            String fixture="google-setup-fixture";
+            SharedPreferences pending=target.getSharedPreferences("user."+fixture,0);
+            String[] keys={"uid","fullName","shoppingName","email"};
+            String[] previous=new String[keys.length];
+            boolean[] present=new boolean[keys.length];
+            for(int i=0;i<keys.length;i++){
+                present[i]=cloud.prefs.contains(keys[i]);previous[i]=cloud.prefs.getString(keys[i],"");
+            }
+            int previousTab=app.tab;
+            try{
+                app.dismissWelcome();
+                // Post-OAuth state only: never launch a real provider or
+                // acquire a token in this disposable offline emulator.
+                cloud.prefs.edit().putString("uid",fixture).putString("fullName","Provider Name")
+                    .putString("shoppingName","").putString("email","new@example.invalid").commit();
+                pending.edit().putBoolean("profileSetupPending",true).commit();
+                app.openAccount();app.screen(4);
+                expect(app.nav.getVisibility()==View.GONE&&app.setupHandleField!=null,"Pending Google sign-in opens profile setup before navigation");
+                expect(app.value(app.fullField).isEmpty()&&app.value(app.aliasField).isEmpty()
+                    &&app.value(app.setupHandleField).isEmpty(),"Provider name is not prefilled in the profile setup");
+                expect("shopper_25".contentEquals(app.setupHandleField.getHint()),"Username example is neutral");
+                app.authPrimary.performClick();
+                expect(app.fullField.hasFocus()&&app.fullField.getError()!=null&&!app.busy,"Empty name cannot continue");
+                app.fullField.setText("New shopper");app.setupHandleField.setText("1bad");
+                app.authPrimary.performClick();
+                expect(app.setupHandleField.hasFocus()&&app.setupHandleField.getError()!=null&&!app.busy,"Invalid username cannot reach server");
+                app.setupHandleField.setText("shopper_25");
+                app.screen(6);
+                expect(app.nav.getVisibility()==View.GONE&&"New shopper".equals(app.value(app.fullField))
+                    &&"shopper_25".equals(app.value(app.setupHandleField)),"Pending setup survives an attempted tab change with input intact");
+            }finally{
+                app.setupHandleField=null;app.setupName=app.setupAlias=app.setupUsername="";
+                pending.edit().clear().commit();
+                SharedPreferences.Editor restore=cloud.prefs.edit();
+                for(int i=0;i<keys.length;i++)if(present[i])restore.putString(keys[i],previous[i]);else restore.remove(keys[i]);
+                restore.commit();app.openAccount();app.screen(previousTab);
+            }
+        });
+        waitForIdleSync();
+    }
     void familyScreens(){
         runOnMainSync(()->{
             app.dismissWelcome();
@@ -277,6 +319,7 @@ public final class AlertChecks extends Instrumentation {
         getUiAutomation().grantRuntimePermission(target.getPackageName(),android.Manifest.permission.POST_NOTIFICATIONS);
         expect(Alerts.permitted(target),"Notification permission granted");
         invitationChecks(cloud);
+        googleProfileSetup(cloud);
         familyScreens();
         navigationMotion();
         verifyAudioOffer();
