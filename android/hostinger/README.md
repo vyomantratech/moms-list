@@ -1,12 +1,12 @@
-# Mom’s List on Hostinger
+# Mom’s List web files (Cloudflare or other HTTPS hosting)
 
 Use the **MomsList-debug** and **Hostinger-preview** ZIPs from the same [Android debug run](https://github.com/vyomantratech/moms-list/actions/workflows/moms-debug.yml). Extract the APK for your phone. The separate website ZIP contains only the three files below. No Firebase or DNS changes are needed for an existing HTTPS site.
 
 ## Test with the team
 
-1. Open Hostinger hPanel → Websites → Manage site → Files → File Manager. Locate the document root serving **momslist.vyomantratech.com**. It can be a subfolder of the main site. Check the subdomain mapping first.
+1. Identify the Cloudflare Pages project or Worker with static assets currently serving **momslist.vyomantratech.com**. Cloudflare DNS alone is not hosting: if another origin actually serves the site, update that origin. Use the existing deployment pipeline and do not create a second site or change DNS.
 2. Check for existing files at all destinations and keep a backup. If there is an existing association file, merge only the intended statement and preserve all other entries. If the site uses a deployment pipeline, add the files to its static public directory so future deploys keep them.
-3. Extract the **Hostinger-preview** ZIP at the subdomain root. Preserve the leading dot on `.well-known`. Check that these paths work without login, redirects or a catch-all HTML rewrite.
+3. Extract the **Hostinger-preview** ZIP into the existing deployment’s static public directory (the ZIP name is historical). Publish those files under the existing domain. For Pages, add them to the output directory; for a Worker with static assets, use its configured assets directory and ensure the Worker routes them to the assets binding. Preserve the leading dot on `.well-known`. Check that these paths work without login, redirects or a catch-all HTML rewrite.
    - [/.well-known/assetlinks.json](https://momslist.vyomantratech.com/.well-known/assetlinks.json) must return HTTP 200 and `application/json`. The package is `com.vyomantra.momslist`. The matching SHA-256 certificate is in the build log.
    - [/join/index.html](https://momslist.vyomantratech.com/join/) must render at `/join/`. Without a code it tells visitors to open the original invitation. Keep this page free of trackers and third-party scripts.
    - [/delete-account/](https://momslist.vyomantratech.com/delete-account/) must display the public account deletion request instructions. Verify that the support mailbox is monitored and configured before public release.

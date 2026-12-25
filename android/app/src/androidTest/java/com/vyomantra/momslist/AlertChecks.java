@@ -341,7 +341,20 @@ public final class AlertChecks extends Instrumentation {
             expect(app.items.isEmpty(),"Named lists have separate storage");
             app.openLocal("local.breakfast");
             expect(app.items.size()==1&&"2".equals(app.items.get(0).qty),"Return to an offline named list");
+            ArrayList<View> undoViews=new ArrayList<>();
+            app.page.findViewsWithText(undoViews,"Undo",View.FIND_VIEWS_WITH_TEXT);
+            expect(undoViews.isEmpty(),"Ordinary item additions leave no persistent Undo");
+            java.util.Set<String> priorHistory=new java.util.HashSet<>(app.account.getAll().keySet());
+            app.finishTrip();
+            expect(dialogClick(app.topSheet(),app.getString(android.R.string.ok)),"Confirm finish trip");
+            expect(!app.account.contains("items.local.breakfast"),"Finished named list is no longer active");
+            String archived=null;
+            for(String key:app.account.getAll().keySet())if(key.startsWith("trip.")&&!priorHistory.contains(key))archived=key;
+            expect(archived!=null&&app.account.getString(archived,"").contains("rice"),"Finished trip is recoverable from History");
             app.openLocal("");
+            undoViews.clear();app.page.findViewsWithText(undoViews,"Undo",View.FIND_VIEWS_WITH_TEXT);
+            expect(undoViews.isEmpty(),"No Undo after finishing a shopping trip");
+            if(archived!=null)app.account.edit().remove(archived).apply();
             app.account.edit().remove("items.local.breakfast").remove("changed.local.breakfast")
                 .remove("handle").remove("inbox").remove("draft."+HOME).apply();
         });
@@ -357,12 +370,14 @@ public final class AlertChecks extends Instrumentation {
             pair[0]=new AudioPeer(new AudioPeer.Listener(){
                 public void failed(String error){result[0]=error;ready.countDown();}
                 public void connected(){}
+                public void state(String message){}
                 public void description(String offer){
                     if(!offer.contains("m=audio")||offer.contains("m=video")){failed("Expected audio only");return;}
                     android.util.Log.i("MLAudio","Starting answer");
                     pair[1]=new AudioPeer(new AudioPeer.Listener(){
                         public void failed(String error){result[0]=error;ready.countDown();}
                         public void connected(){}
+                        public void state(String message){}
                         public void description(String answer){
                             android.util.Log.i("MLAudio","Applying answer");
                             pair[0].answer(answer,()->{
@@ -371,15 +386,43 @@ public final class AlertChecks extends Instrumentation {
                             });
                         }
                     });
-                    pair[1].start(target,offer);
+                    pair[1].start(target,offer,5000);
                 }
             });
-            pair[0].start(target,null);
+            pair[0].start(target,null,5000);
         });
         ready.await(18,java.util.concurrent.TimeUnit.SECONDS);
         android.util.Log.i("MLAudio","Closing audio peers");
         runOnMainSync(()->{for(AudioPeer p:pair)if(p!=null)p.close();});
         expect("OK".equals(result[0]),"WebRTC audio-only offer and answer on emulator "+result[0]);
+    }
+    void pushNotificationActions(Cloud cloud){
+        runOnMainSync(()->{
+            // No Firebase network, real account or credentials. Simulate only the
+            // signed-in local state needed to verify notification action hygiene.
+            PushRegistration.refresh(target,true);
+            expect(PushRegistration.state(target).getString("registeredOwner","").isEmpty(),"No push registration while signed out");
+            String owner="11111111-aaaa-4111-8111-111111111111";
+            String call="22222222-bbbb-4222-8222-222222222222";
+            SharedPreferences account=PushRegistration.account(target,owner);
+            try{
+                account.edit().putString(TermsAcceptance.KEY,TermsAcceptance.VERSION).commit();
+                cloud.prefs.edit().putString("uid",owner).putString("access","offline-fixture-not-a-real-token").commit();
+                PushDelivery.showIncoming(target,owner,call,30000,"Sample contact");
+                String nonce=PushRegistration.state(target).getString("ringNonce","");
+                expect(PushEnvelope.uuid(nonce),"Call alert records private one-shot action nonce");
+                Intent wrong=new Intent(target,MainActivity.class).setAction(PushDelivery.ANSWER)
+                    .putExtra("pushOwner",owner).putExtra("pushCall",call).putExtra("pushNonce","incorrect");
+                expect(PushDelivery.claim(target,wrong)==null,"Spoofed exported activity call action is rejected");
+                Intent valid=new Intent(wrong).putExtra("pushNonce",nonce);
+                PushDelivery.Action result=PushDelivery.claim(target,valid);
+                expect(result!=null&&result.answer&&call.equals(result.call),"Valid immutable action is eligible for server verification");
+                expect(PushDelivery.claim(target,valid)==null,"Notification action is one-shot");
+            }finally{
+                PushDelivery.clearIncoming(target);account.edit().clear().commit();cloud.prefs.edit().clear().commit();
+            }
+        });
+        waitForIdleSync();
     }
     void runChecks()throws Exception{
         PhotoChecks.run(this);
@@ -390,6 +433,7 @@ public final class AlertChecks extends Instrumentation {
         expect(!Alerts.permitted(target)&&!Alerts.schedule(target),"No scheduling or crash when permission is denied");
         getUiAutomation().grantRuntimePermission(target.getPackageName(),android.Manifest.permission.POST_NOTIFICATIONS);
         expect(Alerts.permitted(target),"Notification permission granted");
+        pushNotificationActions(cloud);
         invitationChecks(cloud);
         googleProfileSetup(cloud);
         brandedPopups();

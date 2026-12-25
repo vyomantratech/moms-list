@@ -13,7 +13,7 @@ public final class CallService extends Service {
     static final int MESSAGE=4143;
     static final String CHAT="com.vyomantra.momslist.CHAT";
     static void message(Context c){
-        if(!Alerts.permitted(c))return;
+        if(!PushRegistration.permission(c))return;
         try{
             Notification.Builder b;
             if(Build.VERSION.SDK_INT>=26){
@@ -56,14 +56,7 @@ public final class CallService extends Service {
     }
     static void ring(Context c,JSONObject r,long remaining){
         if(!r.optBoolean("incoming")||r.optBoolean("active")||remaining<=0)return;
-        if(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return;
-        if(Build.VERSION.SDK_INT>=24&&!Alerts.manager(c).areNotificationsEnabled())return;
-        try{
-            Notification.Builder b=notification(c,true).setContentTitle("Incoming voice call")
-                .setContentText("@"+r.optString("name")+"  ·  Tap to answer or decline").setAutoCancel(true);
-            if(Build.VERSION.SDK_INT>=26)b.setTimeoutAfter(remaining);
-            Alerts.manager(c).notify(INCOMING,b.build());
-        }catch(RuntimeException ignored){}
+        PushDelivery.showIncoming(c,new Cloud(c).uid(),r.optString("id"),remaining,"@"+r.optString("name"));
     }
     public int onStartCommand(Intent intent,int flags,int startId){
         try{

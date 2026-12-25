@@ -278,6 +278,7 @@ final class Hub {
     }
 
     void register(){
+        final int origin=a.tab;
         LinearLayout p=a.line(true);Dialog d=a.sheet(p);
         a.heavy(a.put(p,a.label("Choose a username",23,a.INK,true),0,false));
         a.put(p,a.label("Friends can find you without seeing your email. This name is permanent.",15,a.MUTED,false),6,false);
@@ -288,7 +289,7 @@ final class Hub {
             if(!h.matches("[a-z][a-z0-9_]{2,23}")){field.setError("Try a name like shopper_25");return;}
             b.setEnabled(false);
             chat.run(Cloud.obj("op","register","handle",h),data->{
-                d.dismiss();remember(data);a.screen(6);chat.people.pending();
+                d.dismiss();remember(data);a.screen(origin==3?3:6);chat.people.pending();
             },false,()->b.setEnabled(true));
         }),16,false);
         a.doneKey(field,submit::performClick);
@@ -319,12 +320,6 @@ final class Hub {
             a.put(row,a.iconButton("chat","Message "+d.optString("title"),a.GREEN,v->chat.open(d)),2,false);
         }
         if(contacts(true).isEmpty())a.put(body,a.label(joined?"Add friends by username, QR or verified contact.":"Pick a username to start chatting. You can shop without one.",15,a.MUTED,false),10,false);
-        a.put(body,a.label("Invite to momlist",19,a.INK,true),22,false);
-        if(joined){
-            entry(body,"Share my profile","@"+chat.people.handle(),"share",chat.people::share);
-            entry(body,"My QR","Let a friend scan your code","profile",chat.people::qr);
-        }else entry(body,"Set up my profile","Choose a username","profile",this::register);
-        entry(body,a.groups(),"Create, join or manage a shared list","groups",()->a.screen(1));
     }
     void privacy(){
         LinearLayout box=a.card(body,14,0);
@@ -503,5 +498,12 @@ final class Hub {
         String handle=chat.people.handle();a.centered(header,handle.isEmpty()?a.cloud.prefs.getString("email",""):"@"+handle,15,a.SNOW,false,2);
         ArrayList<ListInfo> all=summaries();int bought=0;for(ListInfo x:all)bought+=x.done;
         stats(header,new int[]{contacts(true).size(),all.size(),bought},new String[]{contacts(),lists(),bought()},false);
+        if(!handle.isEmpty()){
+            LinearLayout share=a.put(header,a.line(false),12,false);
+            Button profileLink=a.put(share,a.button("Share my profile",a.SUN,v->chat.people.share()),0,true);
+            Button qr=a.put(share,a.button("My QR",a.SUN,v->chat.people.qr()),8,true);
+            for(Button button:new Button[]{profileLink,qr}){button.setTextColor(a.NIGHT);button.setTextSize(13);a.pad(button,8,8);}
+            a.withIcon(profileLink,"share",a.NIGHT);a.withIcon(qr,"profile",a.NIGHT);
+        }else a.put(header,a.button("Choose a username",a.SUN,v->register()),12,false).setTextColor(a.NIGHT);
     }
 }

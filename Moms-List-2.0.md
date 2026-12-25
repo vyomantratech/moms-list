@@ -1,6 +1,6 @@
 # Mom’s List 2.0 · Talk while you shop
 
-**Vyomantra Technologies · Android 2.0.0-alpha05 · Build 13 · 25 December 2026**
+**Vyomantra Technologies · Android 2.0.0-alpha06 source · Build 14 · 25 December 2026**
 
 Amma adds tomatoes to the family basket and leaves a voice note describing how ripe they should be. At the shop, you call her from the conversation. She adds milk while you tick off the tomatoes. Both of you can keep shopping during the call.
 
@@ -8,7 +8,9 @@ Amma adds tomatoes to the family basket and leaves a voice note describing how r
 
 ## Test the alpha
 
-[**Download the Android ZIP**](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17826235925) · [Emulator screenshots](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17826391957) · [Matching Hostinger files](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17826290762) · [Unsigned AAB](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17825297937) · [Build results](https://github.com/vyomantratech/moms-list/actions/runs/51727387278)
+The verified links below are alpha05 (build 13) while alpha06 is being tested.
+
+[**Download the Android ZIP**](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17826235925) · [Emulator screenshots](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17826391957) · [Matching website files](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17826290762) · [Unsigned AAB](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17825297937) · [Build results](https://github.com/vyomantratech/moms-list/actions/runs/51727387278)
 
 Use two phones, two test accounts and the same `app-debug.apk` from the ZIP. Sign in to GitHub to download it. If a different debug certificate prevents an update, save any important lists before removing an older build. Uninstalling clears local data.
 
@@ -22,9 +24,9 @@ Start with both apps open. Use a disposable list called **For dinner** so no exi
 4. **Check progress.** Tick tomatoes on A. Leave milk unchecked. Both phones should show **1/2**, with tomatoes under **Bought**.
 5. **Try voice and photos.** Send a short voice note and a photo from A in chat. On B, play, pause, seek and change speed inside the conversation. Open the photo, zoom in and close it.
 6. **Shop during a call.** On A, tap the phone icon in the shared list and choose B. Answer on B, tap **Shopping list** and add bread while talking. Check that both people hear each other and see the new item. Try mute and **Minimize**, then hang up.
-7. **Test a background alert.** On B, enable **Group notifications** in Profile and allow Android notifications. Sync the shared list and lock the screen. Add a new product on A. Record whether B gets an alert and how long it takes. Regular background checks depend on Android and may take 15 minutes or longer. Instant closed-app alerts are deferred until Firebase setup.
+7. **Test a background alert.** On B, enable **Group notifications** in Profile and allow Android notifications. Sync the shared list and lock the screen. Add a new product on A. Record whether B gets an alert and how long it takes. Regular background checks depend on Android and may take 15 minutes or longer. Alpha06 adds optional instant push alerts, which require the company Firebase project configuration and Supabase sender setup.
 
-For a separate invite test, create a temporary group in **Contacts → Groups** and send B a new invitation. B should see a prompt before joining through the app link. Try the same link again to check one-use behaviour. See [invitation help](SHARE.md) if the browser opens.
+For a separate invite test, create a temporary group in **+ → Groups** and send B a new invitation. B should see a prompt before joining through the app link. Try the same link again to check one-use behaviour. See [invitation help](SHARE.md) if the browser opens.
 
 > [!WARNING]
 > **Finish trip** saves a copy on the phone that finishes the trip. It clears a shared basket for everyone after sync. Use only the disposable list for this check. Look for the saved copy in **Lists → Finished** or open the clock icon for History.
@@ -33,12 +35,12 @@ For a separate invite test, create a temporary group in **Contacts → Groups** 
 
 The app keeps the original Android package, `com.vyomantra.momslist`, along with email and Google sign-in, shopping profiles, welcome quotes, notes, photos and trip history. The catalogue appears only as you type. The interface supports English, Tamil, Hindi, Kannada, Telugu and Malayalam. Some labels and product names still need translation.
 
-## Alpha05 layout
+## Alpha06 layout
 
 - **Chats** opens with your shopping name, the current list and its progress. The conversation list shows timestamps and unread indicators. People can shop privately without choosing a username.
 - **Lists** groups active, sent, received and locally finished lists. Add a new list with the centre **+**. Check off an item to move it to Bought. Finish the trip to archive it on this phone.
-- **Contacts** holds accepted contacts, requests, invitations, QR codes and household management. A local nickname changes how a contact appears on this phone only. Use Profile to manage discovery.
-- **Profile** shows your picture and cached shopping activity. Green and mint are the defaults. Cycle between the available colour themes in Profile; the device controls light and dark appearance.
+- **Contacts** holds accepted contacts and requests; create or manage groups from the plus menu or a group conversation. Share your profile and QR from Profile. A local nickname changes how a contact appears on this phone only. Use Profile to manage discovery.
+- **Profile** shows your picture and cached shopping activity. Berry red and gold is the default; Green / Mint is optional. Cycle between the available colour themes in Profile; the device controls light and dark appearance.
 
 ## What we’re building
 
@@ -55,7 +57,7 @@ The team can use these behaviours to evaluate the preview. The [test coverage](#
 
 ## How lists and conversations fit together
 
-The centre **+** opens **New list for…**. Choosing **My lists** keeps the new list on this device. Choosing an accepted contact starts a separate shared list. A contact request alone grants no access to an existing household. To share an existing household basket, use **Contacts → Groups → Share invitation**.
+The centre **+** opens **New list for…**. Choosing **My lists** keeps the new list on this device. Choosing an accepted contact starts a separate shared list. A contact request alone grants no access to an existing household. To share an existing household basket, use **+ → Groups → Share invitation**.
 
 **To buy** includes active private and shared lists. **Sent** and **Received** are filters on shared lists, so adding all four counters will double-count some lists. **Finished** shows trips archived on this phone. A one-use copy link adds items to the recipient’s personal basket without joining them to the original group.
 
@@ -66,7 +68,7 @@ The centre **+** opens **New list for…**. Choosing **My lists** keeps the new 
 - New Google accounts choose a permanent username during their first profile setup; existing accounts keep their usernames. Use 3–24 letters, digits or underscores, starting with a letter. Long-press a contact and choose **Name on this phone** for a private nickname.
 - Contact discovery is optional. Matching sends a hash of one selected detail and requires a verified email address or phone number. Treat that hash as sensitive. The app does not upload the full address book.
 - The app asks for microphone access when recording or calling. It saves voice messages for playback and does not record calls.
-- Calls use direct WebRTC with STUN. Restrictive networks can prevent a connection. There is no relay or Firebase push in this build. While the app is open, incoming calls can ring and outgoing calls have ringback. Reliable background/closed-app call wake-ups are deferred. Regular Android background checks can take 15 minutes or longer.
+- Calls use direct WebRTC with STUN. Restrictive networks can prevent a connection. There is no TURN relay. Alpha06 includes optional FCM push, subject to [FCM setup](android/FCM_SETUP.md). While the app is open, incoming calls can ring and outgoing calls have a short repeating ringback cadence. The audio timer begins only on connected media; see [calling tests](android/CALLING_TEST.md). Online locked-screen/closed-app calls are a required physical-phone test once push is configured. It cannot guarantee delivery when force-stopped, offline or permissions are denied. Regular Android background checks can take 15 minutes or longer.
 - Keep private keys and server tokens out of the APK, repository and logs. Use test data during the pilot.
 
 ## Founder artwork
@@ -98,10 +100,10 @@ Group calls, video, budget tracking and paid infrastructure are deferred.
 | Android 16 emulator | Passed | Original photo byte/rotation/size tests, terms and profile setup, branded dialogs, info headers, sliding indicator, invitation handoff, offline notifications and local audio negotiation |
 | APK and unsigned AAB | Passed | Build 13, API 36, 16 KB native library and ZIP alignment checks |
 | [Database checks](supabase/tests/) | Passed in rollback tests | Contact consent, member access, list boundaries, replies, reactions, unread state, private media, blocking and daily call limits |
-| Live invitation domain | Unverified | The local handoff passed. The build runner received HTTP 403 from Hostinger. Check the [deployed files and signing certificate](android/hostinger/README.md) on a device. |
+| Live invitation domain | Unverified | The local handoff passed. The build runner received HTTP 403 from the live website. Check the [deployed files and signing certificate](android/hostinger/README.md) on a device. |
 | Two physical phones | Pending | Two-way audio quality, Bluetooth routing, real background delivery and cross-network syncing |
 
-The [tested app source](https://github.com/vyomantratech/moms-list/tree/9ce6688d8a02d91e898c7a2037c54389f2b6eb3e) and [preview artifacts](https://github.com/vyomantratech/moms-list/actions/runs/51727387278) belong together. If you use a later build, take its Hostinger package from the same run. Preserve other required certificate fingerprints.
+The [tested app source](https://github.com/vyomantratech/moms-list/tree/9ce6688d8a02d91e898c7a2037c54389f2b6eb3e) and [preview artifacts](https://github.com/vyomantratech/moms-list/actions/runs/51727387278) belong together. If you use a later build, take its website package from the same run. Preserve other required certificate fingerprints.
 
 ## Engineering handoff
 
@@ -121,7 +123,7 @@ The [tested app source](https://github.com/vyomantratech/moms-list/tree/9ce6688d
 
 **Project lead** · Roobin S. · Head of Project Management, Vyomantra Technologies
 
-## Alpha05 changes & release gates
+## Alpha06 changes & release gates
 
 The main branch targets smoother interactions on Android 12 and 13 onward without intentionally excluding older Android devices.
 
@@ -129,4 +131,4 @@ The main branch targets smoother interactions on Android 12 and 13 onward withou
 - New Google accounts choose their own display name, optional shopping nickname and unique username before using the app. Existing accounts and email registration are preserved.
 - Original-quality list photos, group/contact information, profile-photo sharing and call ringing should be tested with two disposable accounts. Any new private database or storage setup must be verified in a separate test environment before production rollout.
 - The profile hides developer diagnostic controls. Terms acceptance, account deletion request, and privacy link are included; the [Play checklist](PLAY-RELEASE-CHECKLIST.md) covers deployment and review.
-- Firebase Cloud Messaging, background call wake-ups and plan/billing changes are deferred until the team confirms the setup. No existing notification backend is replaced by this preview.
+- Firebase Cloud Messaging support and a private push worker are included. The company must configure its client JSON, server-only FCM credentials and review the staged SQL/webhook before activating it, then test screen-off incoming calls. No plan or billing changes have been made. No existing notification backend is replaced by this preview. [FCM setup](android/FCM_SETUP.md)

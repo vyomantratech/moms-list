@@ -184,6 +184,7 @@ jobs:
           find('Back to chats',True)
           find('Contacts',True,'Button')
           screen('contacts')
+          assert not {'Share my profile','My QR','Invite to momlist'}.intersection({n.get('text') for n in nodes()})
           find('New list',True)
           find('New list for…')
           screen('choose-list')
@@ -225,11 +226,17 @@ jobs:
           no_keyboard()
           find('+ Add',True)
           find('Ponni rice\n1 kg')
-          find('Undo',True)
+          assert 'Undo' not in {n.get('text') for n in nodes()}
+          find('Edit Ponni rice',True)
+          find('Delete',True)
+          find('Remove',True)
           type_in('Search products','Specialmix')
           find('+ Add',True)
           find('Specialmix\n1 pcs')
-          find('Undo',True)
+          assert 'Undo' not in {n.get('text') for n in nodes()}
+          find('Edit Specialmix',True)
+          find('Delete',True)
+          find('Remove',True)
           type_in('Search products','rice')
           find('Rice',True,'TextView')
           type_in('Qty','2')
@@ -249,26 +256,28 @@ jobs:
           find('Profile',True,'Button')
           no_keyboard()
           find('Meera Raj')
+          find('Share my profile',False,'Button')
+          find('My QR',False,'Button')
           screen('profile')
           find('Edit profile',True)
           find('Meera',False,'EditText')
           screen('edit-profile')
           find('Cancel',True)
-          find('Green / Mint',False,'Button')
-          sp.run(['java','-cp','/tmp','Preview','profile.png','rgb:f7f8f4'],check=True)
-          find('Next theme',True)
           find('Berry',False,'Button')
-          assert ET.fromstring(shell('run-as','com.vyomantra.momslist','cat','shared_prefs/shopping.xml')).find("./boolean[@name='berry']").get('value')=='true'
+          sp.run(['java','-cp','/tmp','Preview','profile.png','rgb:fff7f4'],check=True)
+          find('Next theme',True)
+          find('Green / Mint',False,'Button')
+          assert ET.fromstring(shell('run-as','com.vyomantra.momslist','cat','shared_prefs/shopping.xml')).find("./boolean[@name='berry']").get('value')=='false'
           find('Chats',True,'Button')
-          screen('berry')
-          sp.run(['java','-cp','/tmp','Preview','berry.png','rgb:fff7f4'],check=True)
+          screen('mint')
+          sp.run(['java','-cp','/tmp','Preview','mint.png','rgb:f7f8f4'],check=True)
           find('Profile',True,'Button')
           find('Previous theme',True)
-          find('Green / Mint',False,'Button')
-          # The current palette itself is also a cycle button.
-          find('Green / Mint',True,'Button')
           find('Berry',False,'Button')
-          find('Next theme',True)
+          screen('berry')
+          sp.run(['java','-cp','/tmp','Preview','berry.png','rgb:fff7f4'],check=True)
+          # The current palette itself is also a cycle button.
+          find('Berry',True,'Button')
           find('Green / Mint',False,'Button')
           assert ET.fromstring(shell('run-as','com.vyomantra.momslist','cat','shared_prefs/shopping.xml')).find("./boolean[@name='berry']").get('value')=='false'
           # Android's actual system setting must drive dark mode, not a local switch.
@@ -311,7 +320,7 @@ jobs:
         if: always()
         run: |
           echo "::group::Offline fixture thumbnails"
-          for n in signin registration chats conversation berry lists contacts choose-list shopping compose notes photo-note search profile profile-dark shopping-dark tamil-dark; do
+          for n in signin registration chats conversation berry mint lists contacts choose-list shopping compose notes photo-note search profile profile-dark shopping-dark tamil-dark; do
             if [ -f "$n.png" ]; then
               java -cp /tmp Preview "$n.png" 252 | base64 -w 2500 | sed "s/^/preview-$n /"
             fi

@@ -11,7 +11,7 @@ final class AlertOptions {
     AlertOptions(MainActivity host){a=host;}
     boolean checkingAlerts,returningFromSettings;
     long nextAlertCheck;
-    String permissionOwner="";
+    String permissionOwner="",pushPermissionOwner="";
     void restoreAlerts(){
         if(a.me.isEmpty()||!a.account.getBoolean("alerts",false))return;
         if(!Alerts.permitted(a)){Alerts.stop(a);return;}
@@ -84,7 +84,21 @@ final class AlertOptions {
             if(!Alerts.permitted(a)){systemAlerts();return;}
             notifications(true);
         });
-        if(opted&&allowed){
+        if(PushRegistration.available(a)){
+            boolean communications=a.account.getBoolean(PushRegistration.COMMS,false);
+            a.setting(box,"bell",a.t("Message and call alerts","செய்தி மற்றும் அழைப்பு அறிவிப்புகள்"),"",communications&&PushRegistration.permission(a),v->{
+                if(communications){comms(false);return;}
+                if(android.os.Build.VERSION.SDK_INT>=33&&a.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=0){
+                    if(a.prefs.getBoolean("alertPermissionAsked",false)&&!a.shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)){systemAlerts();return;}
+                    pushPermissionOwner=a.me;a.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},24);return;
+                }
+                if(!PushRegistration.permission(a)){systemAlerts();return;}
+                comms(true);
+            });
+        }
+        if(opted&&allowed&&PushRegistration.available(a)){
+            a.put(a.hub.body,a.label(a.t("Push alerts depend on your phone and connection. Background checks remain a fallback.","புஷ் அறிவிப்புகள் சாதனம் மற்றும் இணைப்பைப் பொறுத்தது. பின்னணி சரிபார்ப்பு மாற்றாக இருக்கும்."),13,a.MUTED,false),9,false);
+        }else if(opted&&allowed){
             a.put(a.hub.body,a.label(a.tr("Background group updates may take 15 minutes or longer. Open Mom’s List to sync sooner.|பின்னணி குழு புதுப்பிப்புகளுக்கு 15 நிமிடங்கள் அல்லது கூடுதல் நேரம் ஆகலாம். விரைவாகப் புதுப்பிக்க Mom’s List ஐத் திறக்கவும்.|बैकग्राउंड समूह अपडेट में 15 मिनट या अधिक लग सकते हैं। जल्दी सिंक के लिए Mom’s List खोलें।|ಹಿನ್ನೆಲೆ ಗುಂಪಿನ ನವೀಕರಣಕ್ಕೆ 15 ನಿಮಿಷ ಅಥವಾ ಹೆಚ್ಚು ಬೇಕಾಗಬಹುದು. ವೇಗದ ಸಿಂಕ್‌ಗಾಗಿ Mom’s List ತೆರೆಯಿರಿ.|బ్యాక్‌గ్రౌండ్ గ్రూప్ అప్‌డేట్‌లకు 15 నిమిషాలు లేదా ఎక్కువ పట్టవచ్చు. త్వరగా సింక్ చేయడానికి Mom’s List తెరవండి.|പശ്ചാത്തല ഗ്രൂപ്പ് അപ്‌ഡേറ്റുകൾക്ക് 15 മിനിറ്റോ കൂടുതലോ എടുത്തേക്കാം. വേഗത്തിൽ സമന്വയിപ്പിക്കാൻ Mom’s List തുറക്കുക."),13,a.MUTED,false),9,false);
         }else if(!allowed&&(opted||a.prefs.getBoolean("alertPermissionAsked",false)||android.os.Build.VERSION.SDK_INT<33)){
             a.put(a.hub.body,a.label(a.t("Android has blocked alerts. Your lists will still sync when you open them.","அறிவிப்புகள் முடக்கப்பட்டுள்ளன. பட்டியலைத் திறக்கும்போது அது புதுப்பிக்கப்படும்."),13,a.MUTED,false),8,false);
@@ -100,10 +114,24 @@ final class AlertOptions {
         Alerts.clearBaseline(a.account);
         a.account.edit().putBoolean("alerts",enabled).apply();
         nextAlertCheck=0;
+        PushRegistration.refresh(a,true);
         if(enabled)refreshAlerts();
         if(a.tab==3)a.screen(3);
     }
+    void comms(boolean enabled){
+        if(a.me.isEmpty())return;
+        a.account.edit().putBoolean(PushRegistration.COMMS,enabled).apply();
+        if(!enabled)PushDelivery.clearIncoming(a);
+        PushRegistration.refresh(a,true);
+        if(a.tab==3)a.screen(3);
+    }
     void permissionResult(int code,int[] g){
+        if(code==24){
+            if(a.me.isEmpty()||!pushPermissionOwner.equals(a.me))return;
+            pushPermissionOwner="";
+            if(g.length>0)a.prefs.edit().putBoolean("alertPermissionAsked",true).apply();
+            comms(g.length>0&&g[0]==android.content.pm.PackageManager.PERMISSION_GRANTED);return;
+        }
         if(code!=23||a.me.isEmpty()||!permissionOwner.equals(a.me))return;
         permissionOwner="";
         if(g.length>0)a.prefs.edit().putBoolean("alertPermissionAsked",true).apply();

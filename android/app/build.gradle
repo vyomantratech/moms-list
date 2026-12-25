@@ -1,4 +1,10 @@
-plugins { id 'com.android.application' version '8.10.1' }
+plugins {
+    id 'com.android.application' version '8.10.1'
+    id 'com.google.gms.google-services' version '4.6.0' apply false
+}
+// A company-owned public Android Firebase config is optional. Without it,
+// normal offline/Realtime/polling builds still work and CI needs no secrets.
+if (file('google-services.json').isFile()) apply plugin: 'com.google.gms.google-services'
 android {
     // Bundle the supplied artwork directly, without resizing or recompressing it.
     // The existing shopping basket is the fallback for checkouts predating the artwork.
@@ -23,10 +29,10 @@ android {
     defaultConfig {
         buildConfigField "String", "SUPABASE_KEY", '"' + publicKey + '"'
         applicationId 'com.vyomantra.momslist'
-        minSdk 23
+        minSdk 24
         targetSdk 36
-        versionCode 13
-        versionName '2.0.0-alpha05'
+        versionCode 14
+        versionName '2.0.0-alpha06'
         testInstrumentationRunner 'com.vyomantra.momslist.AlertChecks'
     }
     compileOptions {
@@ -36,6 +42,7 @@ android {
 }
 
 dependencies {
+    implementation 'com.google.firebase:firebase-messaging:26.0.3'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'com.google.zxing:core:3.5.3'
     implementation 'io.github.webrtc-sdk:android:144.7559.05'

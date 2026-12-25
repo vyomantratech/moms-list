@@ -27,6 +27,9 @@ jobs:
       - name: Check account deletion request authorization (isolated PostgreSQL)
         working-directory: .
         run: pg_virtualenv psql -XqAt -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_requests.sql
+      - name: Check private FCM queue and authorization (isolated PostgreSQL)
+        working-directory: .
+        run: pg_virtualenv psql -XqAt -v ON_ERROR_STOP=1 -f supabase/tests/fcm_push.sql
       - name: Install Android 16 platform
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
@@ -49,7 +52,27 @@ jobs:
           except Exception as err:
               print("Auth settings unavailable",str(err))
           PY
+      - name: Configure optional Firebase Android client
+        env:
+          MOMS_GOOGLE_SERVICES_JSON: ${{ secrets.MOMS_GOOGLE_SERVICES_JSON }}
+        run: |
+          python3 - <<'PY'
+          import os,json,pathlib
+          value=os.environ.get("MOMS_GOOGLE_SERVICES_JSON","").strip()
+          if not value:
+              print("Firebase configuration absent; compiling fallback-only build.")
+          else:
+              data=json.loads(value)
+              assert data.get("project_info",{}).get("project_id")=="mom-s-list-fe4ba"
+              assert any(x.get("client_info",{}).get("android_client_info",{}).get("package_name")=="com.vyomantra.momslist" for x in data.get("client",[]))
+              assert "private_key" not in data and "type" not in data
+              pathlib.Path("app/google-services.json").write_text(value)
+              print("Optional Firebase Android configuration verified.")
+          PY
       - run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:bundleRelease --stacktrace
+      - name: Remove temporary Firebase configuration
+        if: always()
+        run: rm -f app/google-services.json
       - name: Verify native 16 KB page-size compatibility
         run: |
           tools_dir=$(dirname "$(find "$ANDROID_HOME/build-tools" -name zipalign -type f | sort -V | tail -n1)")

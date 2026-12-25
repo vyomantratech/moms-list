@@ -97,11 +97,12 @@ public class MainActivity extends ShoppingUi {
     }
     @Override protected void onStart(){
         super.onStart();
-        started=visible=true;
+        started=visible=true;PushRegistration.attach(this);
         if(TermsAcceptance.accepted(this)&&!cloud.setupPending()){
             events.start();if(!chats.thread.isEmpty())chats.refresh();
             calls.resumed();if(!me.isEmpty())calls.check();
             alerts.nextAlertCheck=0;alerts.restoreAlerts();
+            PushRegistration.refresh(this,false);dispatchNotificationAction();
         }
         timer.post(tick);if(showOnStart&&!sharing&&!calls.busy()&&pendingMic==null)showWelcome();
         showOnStart=false;
@@ -110,13 +111,14 @@ public class MainActivity extends ShoppingUi {
     @Override protected void onResume(){
         super.onResume();
         sharing=false;
+        PushRegistration.refresh(this,false);
         if(alerts.returningFromSettings){
             alerts.returningFromSettings=false;
             if(!me.isEmpty()&&tab==3)screen(3);
         }
     }
     @Override protected void onStop(){
-        started=visible=false;timer.removeCallbacks(tick);dismissWelcome();notes.stop();calls.suspended();
+        started=visible=false;PushRegistration.detach(this);timer.removeCallbacks(tick);dismissWelcome();notes.stop();calls.suspended();
         if(!calls.busy())events.stop();
         if(chats.editor!=null)account.edit().putString("draft."+chats.thread,value(chats.editor)).apply();
         showOnStart=true;
@@ -171,8 +173,6 @@ public class MainActivity extends ShoppingUi {
     ProgressBar bar;
     EditText name, qty;
     UnitField unit;
-    String undo;
-    Button restore;
     static class Item {
         String name, qty, unit, photo="",by="",pickedBy="",id=UUID.randomUUID().toString(),voice="";
         boolean picked;
@@ -232,7 +232,7 @@ public class MainActivity extends ShoppingUi {
         localId=room.isEmpty()?account.getString("localId",""):"";
         title=account.getString("title."+(room.isEmpty()?localId:room),myList());
         try{chats.directory=new JSONObject(account.getString("inbox","{}"));}catch(Exception e){chats.directory=new JSONObject();}
-        items.clear();undo=null;
+        items.clear();
         if(!me.isEmpty())decode(account.getString(key(),"[]"));
     }
     @Override public Object onRetainNonConfigurationInstance(){return Boolean.TRUE;}
@@ -246,7 +246,7 @@ public class MainActivity extends ShoppingUi {
         // this Activity with the same saved account, tab and selected colors.
         dark=(getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;
         if(prefs.contains("dark"))prefs.edit().remove("dark").apply();
-        palette();brand(prefs.getBoolean("berry",false));
+        palette();brand(prefs.getBoolean("berry",true));
         openAccount();loadCatalog();
         getWindow().setStatusBarColor(PAPER);getWindow().setNavigationBarColor(PAPER);
         int flags=dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
@@ -391,12 +391,12 @@ public class MainActivity extends ShoppingUi {
         if(!TermsAcceptance.accepted(this)||cloud.setupPending())return;
         if(prefs.contains("items")&&!prefs.getString("items","[]").equals("[]")){
             confirm("Import previous local list?","Add the items from the earlier version on this device to your personal basket?",()->{
-                selectRoom("","");undo=encode();ArrayList<Item> old=new ArrayList<>(items);
+                selectRoom("","");ArrayList<Item> old=new ArrayList<>(items);
                 decode(prefs.getString("items","[]"));for(Item copy:items)copy.id=UUID.randomUUID().toString();items.addAll(0,old);save();
                 prefs.edit().remove("items").apply();
             });
         }
-        alerts.nextAlertCheck=0;alerts.restoreAlerts();alerts.refreshAlerts();
+        alerts.nextAlertCheck=0;alerts.restoreAlerts();alerts.refreshAlerts();PushRegistration.refresh(this,true);
         if("recover".equals(cloud.prefs.getString("flow",""))){
             cloud.prefs.edit().remove("flow").apply();changePassword();
         }
@@ -620,8 +620,19 @@ public class MainActivity extends ShoppingUi {
         put(bottom,link(join||reset?signinText():signupText(),v->authPage(join||reset?LOGIN:REGISTER)),5,false);
         waiting(busy);page.requestFocus();
     }
+    PushDelivery.Action pendingNotificationAction;
+    void dispatchNotificationAction(){
+        if(!started||pendingNotificationAction==null)return;
+        PushDelivery.Action action=pendingNotificationAction;pendingNotificationAction=null;
+        if(TermsAcceptance.accepted(this)&&!cloud.setupPending()&&action.owner.equals(me))calls.notificationAction(action);
+    }
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);incoming(i);}
     void incoming(Intent i){
+        if(PushDelivery.isAction(i)){
+            pendingNotificationAction=PushDelivery.claim(this,i);
+            if(pendingNotificationAction!=null){showOnStart=false;dismissWelcome();dispatchNotificationAction();}
+            return;
+        }
         // Invitations and profile links are saved for later; notification
         // shortcuts cannot open a posting surface before acceptance.
         if(!me.isEmpty()&&!TermsAcceptance.accepted(this)
@@ -711,7 +722,7 @@ public class MainActivity extends ShoppingUi {
     void applyRedemption(JSONObject r)throws Exception{
         if(r.has("items")){
             selectRoom("","");
-            undo=encode();
+
             ArrayList<Item> old=new ArrayList<>(items);
             decode(r.getString("items"));for(Item copy:items)copy.id=UUID.randomUUID().toString();items.addAll(0,old);save();tip("Added to your personal list");
             return;
@@ -834,7 +845,7 @@ public class MainActivity extends ShoppingUi {
             String remote=r.optString("items","[]");
             String merged=BasketMerge.merge(account.getString("base."+id,null),encode(),remote);
             if(merged!=null){
-                undo=null;decode(merged);
+                decode(merged);
                 account.edit().putString("base."+id,remote).putLong("rev."+id,updated)
                     .putString(k,merged).putBoolean("dirty."+id,true).apply();
                 render();sync();return;
@@ -845,7 +856,7 @@ public class MainActivity extends ShoppingUi {
         if(r.has("items")&&(!dirty||conflict)){
             if(!dirty&&account.getBoolean("dirty."+id,false)){sync();return;}
             if(!dirty&&rev>=0&&!r.optBoolean("mine")&&!account.getBoolean("alerts",false))tip("Shopping list updated");
-            undo=null;decode(r.optString("items","[]"));
+            decode(r.optString("items","[]"));
             account.edit().putLong("rev."+id,updated).putBoolean("dirty."+id,false).putString("base."+id,encode()).putString(k,encode()).apply();
             render();
         }
@@ -867,7 +878,7 @@ public class MainActivity extends ShoppingUi {
                 String date=java.text.DateFormat.getDateTimeInstance(2,3).format(new Date(Long.parseLong(k.substring(5))));
                 LinearLayout row=put(page,line(false),12,false);
                 put(row,button(trip.getString("name")+" · "+new JSONArray(data).length()+"\n"+date,WHITE,v->confirm("Reuse this trip?", "Add a copy to your personal list?",()->{
-                    selectRoom("","");undo=encode();ArrayList<Item> old=new ArrayList<>(items);decode(data);
+                    selectRoom("","");ArrayList<Item> old=new ArrayList<>(items);decode(data);
                     for(Item it:items)it.picked=false;
                     for(Item copy:items)copy.id=UUID.randomUUID().toString();items.addAll(0,old);save();
                 })),0,true);
@@ -1029,6 +1040,7 @@ public class MainActivity extends ShoppingUi {
             events.stop();calls.end(false);chats.leave();chats.directory=new JSONObject();pendingMic=null;
             Alerts.stop(this);alerts.permissionOwner="";
             String token=cloud.prefs.getString("access","");
+            PushRegistration.remove(this,cloud,token);pendingNotificationAction=null;
             cloud.prefs.edit().clear().apply();
             Cloud.IO.execute(()->{try{cloud.request("/auth/v1/logout?scope=local",new JSONObject(),token);}catch(Exception ignored){}});
             authMode=LOGIN;lastMail=registrationName=registrationAlias="";
@@ -1150,7 +1162,6 @@ public class MainActivity extends ShoppingUi {
     }
     void preview(String data){
         String owner=me;
-        tip("Opening original photo…");
         Cloud.IO.execute(()->{
             java.io.File original=null;
             boolean temporary=!PhotoAssets.reference(data);
@@ -1268,7 +1279,7 @@ public class MainActivity extends ShoppingUi {
             if(note.isEmpty()&&draftPhoto.isEmpty()){invalid(noteField,t("Enter a note or attach a photo","குறிப்பு அல்லது படத்தைச் சேர்க்கவும்"));return;}
             if(!groupReady())return;
             Item it=new Item(note,"","note",false);it.by=author();it.photo=draftPhoto;it.time=System.currentTimeMillis();
-            undo=encode();items.add(it);
+            items.add(it);
             if(save()){composer.dismiss();scroll.scrollTo(0,0);}
         }),6,true);
         showAttachment();
@@ -1285,7 +1296,7 @@ public class MainActivity extends ShoppingUi {
         }
         put(head,iconButton("trash",t("Remove note","குறிப்பை நீக்கு"),MUTED,v->confirm(t("Remove note?","குறிப்பை நீக்கவா?"),
             room.isEmpty()?t("This also removes its photo.","இதனுடன் படமும் நீக்கப்படும்."):"This removes it from the list for everyone.",
-            ()->{if(items.contains(it)){undo=encode();items.remove(it);save();}})),4,false);
+            ()->{if(items.contains(it)){items.remove(it);save();}})),4,false);
         LinearLayout content=put(card,line(false),4,false);
         content.setGravity(Gravity.START|Gravity.TOP);
         if(!it.photo.isEmpty())thumbnail(content,it.photo,96);
@@ -1296,7 +1307,7 @@ public class MainActivity extends ShoppingUi {
     }
     void finishTrip(){
         confirm("Finish shopping?","Save this trip on your phone and clear the active list"+(room.isEmpty()?".":" for everyone."),()->{
-            archive(listTitle(),encode());undo=encode();items.clear();save();
+            archive(listTitle(),encode());items.clear();save();
             if(!localId.isEmpty()){
                 String id=localId;
                 account.edit().remove(key()).remove("title."+id).remove("changed."+id).apply();
@@ -1443,8 +1454,6 @@ public class MainActivity extends ShoppingUi {
     String notesTitle(){return tr("Notes & photos|குறிப்புகள்|नोट और फ़ोटो|ಟಿಪ್ಪಣಿಗಳು|గమనికలు|കുറിപ്പുകൾ");}
     String addNote(){return tr("Add note or photo|குறிப்பு அல்லது படம் சேர்|नोट या फ़ोटो जोड़ें|ಟಿಪ್ಪಣಿ ಅಥವಾ ಚಿತ್ರ ಸೇರಿಸಿ|గమనిక లేదా ఫోటో జోడించు|കുറിപ്പോ ചിത്രമോ ചേർക്കുക");}
     String finishLabel(){return tr("Finish trip|முடி|समाप्त|ಮುಗಿಸಿ|ముగించు|പൂർത്തിയാക്കുക");}
-    String undoText(){return tr("Undo|செயல்தவிர்|पूर्ववत करें|ರದ್ದು|రద్దు|പഴയപടിയാക്കുക");}
-    void undoChange(){if(undo!=null){decode(undo);undo=null;save();}}
     void listMenu(){
         LinearLayout p=line(true);serif(put(p,label(listTitle(),22,INK,true),0,false));
         Dialog d=sheet(p);
@@ -1463,7 +1472,6 @@ public class MainActivity extends ShoppingUi {
                 openLocal("");screen(5);
             }),true);
         }
-        if(undo!=null)menuAction(d,p,"undo",undoText(),this::undoChange,false);
         if(!items.isEmpty()){
             menuAction(d,p,"check",finishLabel(),this::finishTrip,false);
             if(bar.getProgress()>0)menuAction(d,p,"basket",tr("Clear picked|எடுத்ததை நீக்கு|खरीदा हटाएँ|ತೆಗೆದುಕೊಂಡವು ತೆಗೆದುಹಾಕಿ|కొన్నవి తొలగించు|എടുത്തവ നീക്കുക"),()->clear(true),false);
@@ -1505,7 +1513,6 @@ public class MainActivity extends ShoppingUi {
         withIcon(add,"plus",PAPER);
         rows=put(hub.body,line(true),6,false);
         tools=put(hub.body,line(false),10,false);
-        restore=put(tools,link(undoText(),v->undoChange()),0,false);withIcon(restore,"undo",GREEN);
         put(tools,new Space(this),0,true).getLayoutParams().height=1;
         finishButton=put(tools,button(finishLabel(),SOFT,v->finishTrip()),4,false);
         render();
@@ -1553,7 +1560,7 @@ public class MainActivity extends ShoppingUi {
             qty.setText(typed[1]);unit.setSelection(Arrays.asList(units).indexOf(typed[2]));
         }
         if(!valid(name,qty)||!groupReady())return;
-        undo=encode();
+
         Item item=new Item(typed[0],amount(qty),unit.getSelectedItem().toString(),false);
         item.by=author();items.add(item);animatedId=item.id;
         if(!save())return;
@@ -1571,9 +1578,8 @@ public class MainActivity extends ShoppingUi {
         bar.setMax(Math.max(1,total));
         if(android.os.Build.VERSION.SDK_INT>=24)bar.setProgress(count,motion());else bar.setProgress(count);
         shareIcon.setVisibility(items.isEmpty()?View.GONE:View.VISIBLE);
-        tools.setVisibility(items.isEmpty()&&undo==null?View.GONE:View.VISIBLE);
+        tools.setVisibility(total==0||viewingNotes?View.GONE:View.VISIBLE);
         finishButton.setVisibility(total==0||viewingNotes?View.GONE:View.VISIBLE);
-        restore.setVisibility(undo==null?View.GONE:View.VISIBLE);
         itemsTab.setText(tr("Items|பொருட்கள்|सामान|ವಸ್ತುಗಳು|వస్తువులు|സാധനങ്ങൾ")+(total==0?"":"  "+total));
         notesTab.setText(notesTitle()+(notes==0?"":"  "+notes));
         paintTab(itemsTab,!viewingNotes);paintTab(notesTab,viewingNotes);
@@ -1615,7 +1621,7 @@ public class MainActivity extends ShoppingUi {
                 box.setButtonTintList(null);
                 box.setButtonDrawable(symbol(picked?"picked":"unpicked",picked?GREEN:MUTED,34));
                 box.setPadding(dp(6),dp(4),dp(4),dp(4));
-                box.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);animatedId=i.id;undo=encode();i.picked=box.isChecked();i.pickedBy=i.picked?author():"";save();});
+                box.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);animatedId=i.id;i.picked=box.isChecked();i.pickedBy=i.picked?author():"";save();});
                 if(!i.voice.isEmpty())put(row,iconButton(i.voice.isEmpty()?"mic":"play",i.voice.isEmpty()?"Record note for "+i.name:"Play note for "+i.name,
                     i.voice.isEmpty()?MUTED:GREEN,v->{
                         if(i.voice.isEmpty())recordFor(i);else MainActivity.this.notes.play(i.voice);
@@ -1629,7 +1635,7 @@ public class MainActivity extends ShoppingUi {
         notes.record(i.name,s->{
             if(!owner.equals(me)||!current.equals(room))return;
             for(Item product:items)if(product.id.equals(id)){
-                undo=encode();product.voice=s;animatedId=id;save();return;
+                product.voice=s;animatedId=id;save();return;
             }
             tip("This product has been removed.");
         });
@@ -1643,36 +1649,36 @@ public class MainActivity extends ShoppingUi {
         UnitField u=put(panel,units(i.unit),4,false);
         if(i.voice.isEmpty())put(panel,link("Record a voice note",v->{if(items.contains(i)){dialog.dismiss();recordFor(i);}}),6,false);
         if(!i.voice.isEmpty()){
-            put(panel,link("Remove voice note",v->{
-                if(items.contains(i)){undo=encode();i.voice="";save();v.setVisibility(View.GONE);}
-            }),7,false);
+            put(panel,link("Remove voice note",v->decision("Remove voice note?","Remove the voice note from this item.",cancelText(),"Remove",true,null,d->{
+                d.dismiss();if(items.contains(i)){i.voice="";save();v.setVisibility(View.GONE);}
+            })),7,false);
         }
         LinearLayout actions=put(panel,line(false),12,false);
         put(actions,link(cancelText(),v->dialog.dismiss()),0,true);
         Button save=put(actions,button(saveText(),GREEN,v->{
             if(!valid(n,q))return;
             if(!items.contains(i)){dialog.dismiss();tip("This item changed. Open it again.");return;}
-            undo=encode();i.name=value(n);i.qty=amount(q);
+            i.name=value(n);i.qty=amount(q);
             i.unit=u.getSelectedItem().toString();dialog.dismiss();save();
         }),8,true);
         doneKey(q,save::performClick);
-        menuAction(dialog,panel,"trash",tr("Delete|நீக்கு|हटाएँ|ಅಳಿಸಿ|తొలగించు|നീക്കുക"),()->{
-            if(!items.contains(i)){tip("This item changed. Open it again.");return;}
-            undo=encode();items.remove(i);save();
-        },true);
+        menuAction(dialog,panel,"trash",tr("Delete|நீக்கு|हटाएँ|ಅಳಿಸಿ|తొలగించు|നീക്കുക"),()->decision("Remove item?",i.name+" will be removed from this list.",cancelText(),"Remove",true,null,d->{
+            d.dismiss();if(!items.contains(i)){tip("This item changed. Open it again.");return;}
+            items.remove(i);save();
+        }),true);
     }
     void clear(boolean pickedOnly){
         if(items.isEmpty())return;
         if(pickedOnly){
             if(bar.getProgress()==0){tip(t("No picked items yet","இன்னும் எதுவும் எடுக்கவில்லை"));return;}
-            undo=encode();
-            for(int k=items.size()-1;k>=0;k--)if(items.get(k).picked)items.remove(k);
-            save();
+            decision("Clear picked items?","Only checked items will be removed. Items still to buy stay in this list.",cancelText(),"Clear picked",true,null,d->{
+                d.dismiss();for(int k=items.size()-1;k>=0;k--)if(items.get(k).picked)items.remove(k);save();
+            });
         }else decision(tr("Clear the entire list?|அனைத்தையும் நீக்கவா?|पूरी सूची हटाएँ?|ಇಡೀ ಪಟ್ಟಿ ಅಳಿಸಬೇಕೇ?|మొత్తం జాబితాను తొలగించాలా?|ലിസ്റ്റ് മുഴുവൻ നീക്കണോ?"),
-            t("This removes all "+items.size()+" items, including anything still to buy.","வாங்க வேண்டியவை உட்பட அனைத்தும் நீக்கப்படும்."),
+            t("This removes all "+items.size()+" items, including anything still to buy. A recovery copy stays in History.","வாங்க வேண்டியவை உட்பட அனைத்தும் நீக்கப்படும். நகல் வரலாற்றில் சேமிக்கப்படும்."),
             tr("Keep list|வேண்டாம்|सूची रखें|ಪಟ್ಟಿ ಉಳಿಸಿ|జాబితా ఉంచు|ലിസ്റ്റ് സൂക്ഷിക്കുക"),
             t("Clear all","அனைத்தையும் நீக்கு"),true,null,d->{
-                d.dismiss();undo=encode();items.clear();save();
+                d.dismiss();archive("Cleared copy · "+listTitle(),encode());items.clear();save();
             });
     }
     void share(){

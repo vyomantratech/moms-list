@@ -15,6 +15,9 @@ final class Cloud {
     static final String KEY=BuildConfig.SUPABASE_KEY;
     static final String CALLBACK="com.vyomantra.momslist://login/callback";
     static final ExecutorService IO=Executors.newSingleThreadExecutor();
+    // Call signaling is latency-sensitive and must not queue behind photo uploads.
+    static final ExecutorService CALL_IO=Executors.newSingleThreadExecutor();
+    private static final Object AUTH_REFRESH=new Object();
     final SharedPreferences prefs;
     final Context context;
     Cloud(Context context){this.context=context.getApplicationContext();prefs=context.getSharedPreferences("company_account",0);}
@@ -100,12 +103,14 @@ final class Cloud {
         return true;
     }
     String access()throws Exception{
-        if(uid().isEmpty())throw new IOException("Please sign in again");
-        if(System.currentTimeMillis()+90000>=prefs.getLong("expires",0)){
-            if(!login("token?grant_type=refresh_token",obj("refresh_token",prefs.getString("refresh",""))))
-                throw new IOException("Please sign in again");
+        synchronized(AUTH_REFRESH){
+            if(uid().isEmpty())throw new IOException("Please sign in again");
+            if(System.currentTimeMillis()+90000>=prefs.getLong("expires",0)){
+                if(!login("token?grant_type=refresh_token",obj("refresh_token",prefs.getString("refresh",""))))
+                    throw new IOException("Please sign in again");
+            }
+            return prefs.getString("access","");
         }
-        return prefs.getString("access","");
     }
     JSONObject updateUser(JSONObject changes)throws Exception{
         JSONObject user=request("/auth/v1/user",changes,access());

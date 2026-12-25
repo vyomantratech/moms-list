@@ -6,7 +6,7 @@
 
 <p align="center">
   <em>Never forget what Mom said.</em><br>
-  Android 6.0+ · v2.0.0-alpha05 · Vyomantra Technologies
+  Android 7.0+ · v2.0.0-alpha06 · Vyomantra Technologies
 </p>
 
 <p align="center">
@@ -18,9 +18,11 @@
 
 Mom’s List helps households plan a shop together. Keep a private list on your phone, share a new list with someone you trust, or shop from the same family basket while you talk. A photo or voice note can tell the shopper exactly which packet to pick up.
 
-## Alpha05 preview
+## Alpha06 source / latest verified preview
 
-Alpha05 is on main, targets Android 16/API 36, and keeps Android 6.0+ compatibility. It adds the founder’s launcher artwork, animated navigation, branded dialogs, Google profile setup, a palette carousel with system appearance, original-quality photos, group/contact info, opt-in chat avatars, in-app call tones, and account-deletion request and terms acceptance screens. Shared original photos, group management, chat avatars and account deletion need their reviewed backend setup before live use. See [release checklist](PLAY-RELEASE-CHECKLIST.md). No Firebase or billing changes are included.
+Alpha06 targets Android 16/API 36, and supports Android 7.0+ (the new messaging SDK minimum). It adds the founder’s launcher artwork, animated navigation, branded dialogs, Google profile setup, a palette carousel with system appearance, original-quality photos, group/contact info, opt-in chat avatars, in-app call tones, and account-deletion request and terms acceptance screens. Shared original photos, group management, chat avatars and account deletion need their reviewed backend setup before live use. See [release checklist](PLAY-RELEASE-CHECKLIST.md). Alpha06 adds an optional Firebase Cloud Messaging client and staged Supabase sender; see [setup](android/FCM_SETUP.md). No paid plan or live backend deployment is included.
+
+Alpha06 incorporates the latest two-phone feedback: Berry by default, a cleaner Contacts tab, profile sharing in Profile, no redundant photo notices or persistent Undo, improved voice-call signaling and connection states, and optional background call/message push alerts. The latest verified download remains alpha05 until alpha06 CI passes.
 
 ## Try Mom’s List 2.0
 
@@ -45,17 +47,17 @@ Sign in to GitHub, download the ZIP and extract `app-debug.apk`. Install the sam
 | --- | --- |
 | Active basket | **Chats → progress card** or **Lists → To buy** |
 | Private lists | **Chats → My lists** |
-| Family groups and invitations | **Contacts → Groups** or **+ → Groups** |
+| Family groups and invitations | **+ → Groups** or a group’s conversation header |
 | Trip history | **Lists → clock icon** |
 | Contact nicknames | **Contacts → long-press a person → Name on this phone** |
-| Color themes | **Profile → Theme carousel**: Green / Mint or Berry (red and gold). Light and dark follow your device automatically. |
+| Color themes | **Profile → Theme carousel**: Berry (red and gold) by default, with Green / Mint optional. Light and dark follow your device automatically. |
 
 ## Choose how to share
 
 | What you want | Action | What the recipient gets |
 | --- | --- | --- |
 | Create a list for one person | **+ → choose an accepted contact → Create and share** | A fresh shared list and conversation. Earlier private lists stay on your phone. |
-| Shop together | **Contacts → Groups → Share invitation** | Membership in the group and access to the same basket. The creator can restrict who sends invitations. |
+| Shop together | **+ → Groups → Share invitation** | Membership in the group and access to the same basket. The creator can restrict who sends invitations. |
 | Send a shopping list once | **Open list → Share → One-use link** | An independent copy, including photos, added to the recipient’s personal basket. |
 | Send plain text | **Open list → Share → Text only** | A plain-text list you can prepare offline and send through another app. |
 
@@ -65,7 +67,7 @@ Group invitations and list links work **once within 48 hours**. Anyone with the 
 
 Open an accepted contact in **Chats**. Play a voice note in the conversation, drag to seek or tap the speed control. To talk live, tap the phone icon. On the call screen choose **Shopping list** to open the basket or **Minimize** to keep the compact controls visible.
 
-Incoming calls ring in the open app; outgoing calls play ringback. Tap the conversation header for contact or group info. Owner member management and opt-in shared avatars require the chat-info migration.
+Incoming calls use your device ringtone in the open app; outgoing calls use a short repeating ringback cadence. Alpha06 waits for verified audio connectivity instead of starting the timer on answer alone; see the [call test guide](android/CALLING_TEST.md). Tap the conversation header for contact or group info. Owner member management and opt-in shared avatars require the chat-info migration.
 
 The pilot allows **15 minutes of calls per person per UTC day**. Both participants use their allowance. Calls use direct WebRTC audio and may fail on restrictive networks. Keep both apps open for the first test. [See the pilot limits and privacy notes](Moms-List-2.0.md#cost-and-privacy).
 
@@ -73,7 +75,7 @@ The pilot allows **15 minutes of calls per person per UTC day**. Both participan
 
 - **Chats** lets you search by name, username or list title. Use **Unread** to catch up or **Lists** to narrow the results to shopping.
 - **Lists** shows active lists under **To buy**. **Sent** and **Received** also show shared lists from that set. **Finished** shows trips saved on this phone.
-- **Contacts** holds requests, QR codes and profile sharing. Matching a selected contact detail requires verification and opt-in. The app does not upload a whole address book.
+- **Contacts** holds people, requests and Add Contact. Share your profile and show your own QR in Profile. Matching a selected contact detail requires verification and opt-in. The app does not upload a whole address book.
 - **The item field** shows up to five matches as you type. Search 4,024 catalogue entries across 93 categories, or enter your own item, quantity and unit.
 - Use **Notes & photos** to attach a picture or leave instructions, such as which rice to buy. Pinch or double-tap to zoom. Alpha05 keeps posted photo originals up to 10 MiB; large shared originals require the staged private Storage setup. Earlier attachments remain readable.
 - **Finish trip** saves a copy in **History** on your phone and clears the active basket. Finished named private lists move out of To buy. Open a saved trip to copy it to a new list. For a group, this also clears the list on other members’ phones when they sync.
@@ -83,20 +85,20 @@ After signing in, you can edit your personal basket and previously synced group 
 
 ### Group notifications
 
-Turn on **Profile → Group notifications** and allow Android notifications. Private Supabase Realtime events prompt a refresh. Polling remains available when the socket disconnects. Firebase Cloud Messaging is pending team setup.
+Turn on **Profile → Group notifications** and allow Android notifications. Private Supabase Realtime events prompt a refresh. Polling remains available when the socket disconnects. Alpha06 includes optional Firebase Cloud Messaging for group, message and incoming-call alerts; actual delivery requires the company Firebase configuration and staged Supabase backend. [FCM setup and testing](android/FCM_SETUP.md).
 
 | Phone state | When the app checks for changes |
 | --- | --- |
 | App open | On a private update, with a fallback check about every 9 seconds |
-| Regular background use | About every 15 minutes or longer, depending on connectivity and Android power settings |
+| Regular background use | Push when configured and permitted; polling fallback about every 15 minutes or longer |
 
 Your own edits are silent. To test a real update, let the shared basket sync on both phones, then add an item from the other account. Group notifications are the user-facing preference; internal test notification and foreground-service checks are exercised by instrumentation, not Profile controls.
 
 ## Preview links and deployment
 
-Use the [matching Hostinger ZIP](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17826290762) with the APK above. The build runner received HTTP 403 from the live site, so the team still needs to verify the association on a phone. Follow the [Hostinger guide](android/hostinger/README.md) before changing the site.
+Use the [matching website ZIP](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17826290762) with the APK above. The build runner received HTTP 403 from the live site, so the team still needs to verify the association on a phone. Follow the [Cloudflare/hosting guide](android/hostinger/README.md) before changing the site.
 
-GitHub lists **25 March 2027** as the expiry date for these preview downloads. For a newer build, choose the APK and Hostinger files from the **same successful [Android debug run](https://github.com/vyomantratech/moms-list/actions/workflows/moms-debug.yml)**. The signing certificate can change between runs.
+GitHub lists **25 March 2027** as the expiry date for these preview downloads. For a newer build, choose the APK and website files from the **same successful [Android debug run](https://github.com/vyomantratech/moms-list/actions/workflows/moms-debug.yml)**. The signing certificate can change between runs.
 
 ## Build from source
 
@@ -113,7 +115,7 @@ gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :
 
 Find the APK at `android/app/build/outputs/apk/debug/app-debug.apk` from the repository root.
 
-The [test coverage table](Moms-List-2.0.md#test-coverage) describes what the emulator and database checks cover. Before a Play release, test invitations, offline edits and background alerts on two phones. Replace the preview fingerprint on Hostinger with the Play app signing fingerprint.
+The [test coverage table](Moms-List-2.0.md#test-coverage) describes what the emulator and database checks cover. Before a Play release, test invitations, offline edits and background alerts on two phones. Replace the preview fingerprint on the website with the Play app signing fingerprint.
 
 ## Brand assets
 
@@ -129,7 +131,8 @@ The [test coverage table](Moms-List-2.0.md#test-coverage) describes what the emu
 | Set up sign-in, sync and local testing | [2.0 setup](Moms-List-2.0.md#engineering-handoff) · [Java source](android/app/src/main/java/com/vyomantra/momslist/) |
 | Configure a fresh Supabase project | [Migrations in timestamp order](supabase/migrations/) · [Database tests](supabase/tests/) |
 | Add product artwork | [Icon instructions](android/app/src/main/assets/product-icons/README.md) · [Product filenames](android/app/src/main/assets/product-icons/icon-manifest.csv) |
-| Verify invite links or switch to Play signing | [Hostinger and Play guide](android/hostinger/README.md) · [Verification workflow](.github/workflows/verify-preview-links.yml) |
+| Configure background push and test voice calls | [FCM setup](android/FCM_SETUP.md) · [Calling tests](android/CALLING_TEST.md) |
+| Verify invite links or switch to Play signing | [Website and Play guide](android/hostinger/README.md) · [Verification workflow](.github/workflows/verify-preview-links.yml) |
 | Explore the original concept | [Web prototype](index.html) · [Original project plan](https://github.com/vyomantratech/moms-list/blob/3c65b0179c1962567cb182050182d3a69a86a2d6/Readme.md?plain=1#L35) |
 
 **Project lead** · Roobin S., Head of Project Management, Vyomantra Technologies

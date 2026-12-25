@@ -23,6 +23,25 @@ final class CallSounds {
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
     private Ringtone ringtone;
     private ToneGenerator ringback;
+    private final Handler ringbackTimer=new Handler(Looper.getMainLooper());
+    // Original call-progress cadence: two short Android ringback bursts, then a pause.
+    // No third-party ringtone, melody or audio file is bundled.
+    private final Runnable secondBurst=()->playBurst();
+    private final Runnable ringbackCycle=new Runnable(){
+        @Override public void run(){
+            if(ringback==null)return;
+            playBurst();
+            if(ringback!=null){
+                ringbackTimer.postDelayed(secondBurst,460L);
+                ringbackTimer.postDelayed(this,2600L);
+            }
+        }
+    };
+    private void playBurst(){
+        if(ringback==null)return;
+        try{if(!ringback.startTone(ToneGenerator.TONE_SUP_RINGTONE,300))stopRingback();}
+        catch(RuntimeException e){stopRingback();}
+    }
     private Vibrator vibrator;
     private boolean incoming,focusHeld,focused,vibrating;
     private final AudioManager.OnAudioFocusChangeListener focus=change->timer.post(()->{
@@ -84,10 +103,11 @@ final class CallSounds {
         stopIncoming();
         try{
             ringback=new ToneGenerator(AudioManager.STREAM_VOICE_CALL,55);
-            if(!ringback.startTone(ToneGenerator.TONE_SUP_RINGTONE))stopRingback();
+            ringbackTimer.post(ringbackCycle);
         }catch(RuntimeException ignored){stopRingback();}
     }
     void stopRingback(){
+        ringbackTimer.removeCallbacksAndMessages(null);
         if(ringback!=null){
             ToneGenerator old=ringback;ringback=null;
             try{old.stopTone();}catch(RuntimeException ignored){}

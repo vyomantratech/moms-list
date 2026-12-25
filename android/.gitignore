@@ -5,3 +5,5 @@ local.properties
 *.jks
 *.keystore
 *.iml
+
+app/google-services.json
