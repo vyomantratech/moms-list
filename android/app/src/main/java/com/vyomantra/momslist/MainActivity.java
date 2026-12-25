@@ -188,7 +188,8 @@ public class MainActivity extends ShoppingUi {
     String room="",me="",next="",title="",draftPhoto="";
     int lang,tab;
     boolean busy,loading,started;
-    LinearLayout frame,nav;
+    LinearLayout frame;
+    MotionNavigation nav;
     ScrollView scroll;
     TextView status;
     String[] languages={"English","தமிழ்","हिन्दी","ಕನ್ನಡ","తెలుగు","മലയാളം"};
@@ -233,7 +234,7 @@ public class MainActivity extends ShoppingUi {
         page=line(true);page.setGravity(Gravity.TOP);page.setPadding(dp(16),dp(14),dp(16),dp(28));
         page.setFocusableInTouchMode(true);scroll.addView(page);
         root.getViewTreeObserver().addOnGlobalLayoutListener(this::fitSearch);
-        nav=put(frame,line(false),0,false);
+        nav=put(frame,new MotionNavigation(this),0,false);
         nav.setGravity(Gravity.CENTER);
         if(motion())nav.setElevation(dp(5));
         showOnStart=getLastNonConfigurationInstance()==null;
@@ -285,6 +286,8 @@ public class MainActivity extends ShoppingUi {
     String basketDraft="",quantityDraft="";
     int draftUnit;
     void screen(int n){
+        int previousTab=tab;
+        boolean hadVisibleNavigation=nav.getVisibility()==View.VISIBLE&&nav.getChildCount()>0;
         keyboard(getCurrentFocus());chats.leave();hub.reset();
         if(form!=null)frame.removeView(form);
         form=null;
@@ -294,11 +297,11 @@ public class MainActivity extends ShoppingUi {
         }
         name=null;qty=null;unit=null;matches=null;rows=null;
         authPrimary=null;authMessage=null;emailField=fullField=aliasField=null;
-        alerts.tripButton=null;tab=n;page.removeAllViews();nav.removeAllViews();status=null;
+        alerts.tripButton=null;tab=n;page.removeAllViews();status=null;
         page.requestFocus();scroll.scrollTo(0,0);
         nav.setVisibility(me.isEmpty()?View.GONE:View.VISIBLE);
         if(me.isEmpty()){loginScreen();return;}
-        hub.navigation(n);
+        hub.navigation(n,hadVisibleNavigation&&previousTab!=n);
         if(n==0)nav.setVisibility(View.GONE);
         if(n==0){
             basket();
@@ -306,7 +309,8 @@ public class MainActivity extends ShoppingUi {
         }else if(n==1)rooms();else if(n==2)past();else if(n==4)chats.home();
         else if(n==5)hub.index();
         else if(n==6){hub.addressBook();hub.refresh();}else settings();
-        pop(page);
+        if(previousTab!=n)enterPage(page,hadVisibleNavigation?hub.direction(previousTab,n):0);
+        else resetMotion(page);
         page.requestFocus();
     }
     interface Work{JSONObject run()throws Exception;}
@@ -1188,7 +1192,9 @@ public class MainActivity extends ShoppingUi {
     }
     void section(boolean notes){
         keyboard(getCurrentFocus());page.requestFocus();hideMatches();
+        boolean changed=viewingNotes!=notes;
         viewingNotes=notes;basketHeader.setVisibility(View.VISIBLE);render();scroll.scrollTo(0,0);
+        if(changed){enterPage(rows,0);if(notes)enterPage(notesPanel,0);}
     }
     void paintTab(Button b,boolean on){
         b.setTextColor(on?GREEN:MUTED);b.setTextSize(14);

@@ -51,29 +51,51 @@ final class Hub {
     TextView title(LinearLayout parent,String name){
         return a.heavy(a.put(parent,a.label(name,34,a.SNOW,true),0,false));
     }
-    void navigation(int tab){
+    private final Map<Integer,Button> tabButtons=new LinkedHashMap<>();
+    private int navLanguage=-1;
+    int activeTab(int tab){return tab==0||tab==2?5:tab==1?6:tab;}
+    int direction(int before,int after){
+        List<Integer> order=Arrays.asList(4,5,6,3);
+        return Integer.compare(order.indexOf(activeTab(after)),order.indexOf(activeTab(before)));
+    }
+    String navName(int id){return id==4?chat.title():id==5?lists():id==6?contacts():a.profile();}
+    String navGlyph(int id){return id==4?"chat":id==5?"lists":id==6?"groups":"profile";}
+    void navigation(int tab,boolean animate){
         a.nav.setBackgroundColor(a.PAPER);a.pad(a.nav,6,6);
-        int active=tab==0||tab==2?5:tab==1?6:tab;
-        for(int id:new int[]{4,5,-1,6,3}){
-            if(id<0){
-                ImageButton add=a.put(a.nav,a.iconButton("plus",newList(),Color.WHITE,v->choose()),2,false);
-                a.square(add,56);a.ripple(add,a.bg(a.ACCENT,29));add.setImageDrawable(a.symbol("plus",Color.WHITE,30));
-                add.setElevation(a.dp(3));continue;
+        int active=activeTab(tab);
+        if(a.nav.getChildCount()==0||navLanguage!=a.lang){
+            a.nav.removeAllViews();tabButtons.clear();navLanguage=a.lang;
+            for(int id:new int[]{4,5,-1,6,3}){
+                if(id<0){
+                    ImageButton add=a.put(a.nav,a.iconButton("plus",newList(),Color.WHITE,v->choose()),2,false);
+                    a.square(add,56);a.ripple(add,a.bg(a.ACCENT,29));add.setImageDrawable(a.symbol("plus",Color.WHITE,30));
+                    add.setElevation(a.dp(3));continue;
+                }
+                String name=navName(id);
+                Button b=a.put(a.nav,a.link(name,v->{
+                    if(id==5){category=0;privateOnly=false;}if(id==4)filter=0;
+                    a.screen(id);
+                }),0,true);
+                b.setTextSize(12);b.setMaxLines(2);b.setEllipsize(TextUtils.TruncateAt.END);
+                b.setContentDescription(name);b.setMinHeight(a.dp(60));a.pad(b,0,1);
+                b.setGravity(Gravity.CENTER);
+                float width=(a.getResources().getDisplayMetrics().widthPixels-a.dp(78))/4f;
+                b.setTextScaleX(Math.min(1f,Math.max(.78f,width/b.getPaint().measureText(name))));
+                tabButtons.put(id,b);
             }
-            String name=id==4?chat.title():id==5?lists():id==6?contacts():a.profile();
-            String glyph=id==4?"chat":id==5?"lists":id==6?"groups":"profile";
-            boolean selected=active==id;
-            Button b=a.put(a.nav,a.link(name,v->{if(id==5){category=0;privateOnly=false;}if(id==4)filter=0;a.screen(id);}),0,true);
-            b.setSelected(selected);b.setTextSize(12);b.setTextColor(selected?a.INK:a.MUTED);
-            b.setMaxLines(2);b.setEllipsize(TextUtils.TruncateAt.END);b.setContentDescription(name);
-            b.setMinHeight(a.dp(60));a.pad(b,0,1);
-            Drawable glyphIcon=a.symbol(glyph,selected?a.NIGHT:a.MUTED,22);
-            LayerDrawable icon=new LayerDrawable(new Drawable[]{a.bg(selected?a.SUN:0,17),glyphIcon});
+            animate=false;
+        }
+        for(Map.Entry<Integer,Button> entry:tabButtons.entrySet()){
+            int id=entry.getKey();Button b=entry.getValue();
+            boolean on=active==id;
+            if(b.getCompoundDrawables()[1]!=null&&b.isSelected()==on)continue;
+            b.setSelected(on);b.setTextColor(on?a.INK:a.MUTED);
+            Drawable glyph=a.symbol(navGlyph(id),on?a.NIGHT:a.MUTED,22);
+            LayerDrawable icon=new LayerDrawable(new Drawable[]{a.bg(Color.TRANSPARENT,17),glyph});
             icon.setLayerInset(1,a.dp(15),a.dp(5),a.dp(15),a.dp(5));icon.setBounds(0,0,a.dp(52),a.dp(32));
             b.setCompoundDrawables(null,icon,null,null);b.setCompoundDrawablePadding(a.dp(3));
-            float width=(a.getResources().getDisplayMetrics().widthPixels-a.dp(78))/4f;
-            b.setTextScaleX(Math.min(1f,Math.max(.78f,width/b.getPaint().measureText(name))));
         }
+        a.nav.select(tabButtons.get(active),animate);
     }
     int color(String seed){
         int[] colors={0xffad3379,0xff267160,0xff396cc4,0xff7650ba,0xffb3561e,0xff267d8e,0xffb03e52};
@@ -95,17 +117,41 @@ final class Hub {
     }
     void ring(TextView v,int done,int total,int tint){
         v.setGravity(Gravity.CENTER);
-        v.setBackground(new Drawable(){
-            final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
-            public void draw(Canvas c){
-                Rect r=getBounds();float pad=a.dp(3);pen.setStrokeWidth(a.dp(4));pen.setStyle(Paint.Style.STROKE);pen.setStrokeCap(Paint.Cap.ROUND);
-                pen.setColor((tint&0xffffff)|0x38_000000);c.drawCircle(r.exactCenterX(),r.exactCenterY(),r.width()/2f-pad,pen);
-                pen.setColor(tint);if(total>0)c.drawArc(pad,pad,r.width()-pad,r.height()-pad,-90,360f*done/total,false,pen);
-            }
-            public int getOpacity(){return PixelFormat.TRANSLUCENT;}
-            public void setAlpha(int alpha){}
-            public void setColorFilter(ColorFilter f){}
-        });
+        float ratio=total<=0?0:Math.max(0,Math.min(1f,done/(float)total));
+        if(v.getBackground() instanceof ProgressRing){
+            ProgressRing ring=(ProgressRing)v.getBackground();
+            ring.update(ratio,tint);
+        }else v.setBackground(new ProgressRing(ratio,tint));
+    }
+    final class ProgressRing extends Drawable {
+        final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final RectF oval=new RectF();
+        float ratio,target;
+        int tint;
+        android.animation.ValueAnimator motion;
+        ProgressRing(float value,int color){ratio=target=value;tint=color;}
+        void update(float value,int color){
+            tint=color;
+            if(value==target&&a.motion()){invalidateSelf();return;}
+            if(motion!=null)motion.cancel();target=value;
+            if(!a.motion()){ratio=value;invalidateSelf();return;}
+            motion=android.animation.ValueAnimator.ofFloat(ratio,value);
+            motion.setDuration(280);
+            motion.setInterpolator(new android.view.animation.PathInterpolator(.2f,.8f,.2f,1f));
+            motion.addUpdateListener(anim->{ratio=(float)anim.getAnimatedValue();invalidateSelf();});
+            motion.start();
+        }
+        @Override public void draw(Canvas canvas){
+            Rect r=getBounds();float pad=a.dp(3);
+            pen.setStrokeWidth(a.dp(4));pen.setStyle(Paint.Style.STROKE);pen.setStrokeCap(Paint.Cap.ROUND);
+            pen.setColor((tint&0xffffff)|0x38000000);
+            canvas.drawCircle(r.exactCenterX(),r.exactCenterY(),Math.min(r.width(),r.height())/2f-pad,pen);
+            pen.setColor(tint);oval.set(r.left+pad,r.top+pad,r.right-pad,r.bottom-pad);
+            if(ratio>0)canvas.drawArc(oval,-90,360f*ratio,false,pen);
+        }
+        @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
+        @Override public void setAlpha(int alpha){}
+        @Override public void setColorFilter(ColorFilter filter){}
     }
     TextView progress(LinearLayout p,int done,int total,int size){
         TextView v=a.put(p,a.label(done+"/"+total,total>99?10:14,a.INK,true),6,false);

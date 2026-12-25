@@ -46,10 +46,20 @@ abstract class ShoppingUi extends Activity {
             (color&0xffffff)|0xf9000000,(color&0xffffff)|0xc8000000,(WASH&0xffffff)|0xe8000000});
         d.setCornerRadius(dp(radius));d.setStroke(Math.max(1,dp(1)),dark?0x32ddfff0:0xccffffff);return d;
     }
+    void resetMotion(View v){
+        v.animate().cancel();v.setTranslationX(0);v.setTranslationY(0);v.setAlpha(1);
+    }
+    void enterPage(View v,int direction){
+        resetMotion(v);if(!motion())return;
+        v.setTranslationX(dp(12)*direction);v.setTranslationY(direction==0?dp(5):0);v.setAlpha(.86f);
+        v.animate().translationX(0).translationY(0).alpha(1).setDuration(240)
+            .setInterpolator(new android.view.animation.PathInterpolator(.2f,.8f,.2f,1f)).start();
+    }
     void pop(View v){
-        if(!motion())return;
-        v.animate().cancel();v.setTranslationY(dp(7));v.setAlpha(.64f);
-        v.animate().translationY(0).alpha(1).setDuration(185).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        resetMotion(v);if(!motion())return;
+        v.setTranslationY(dp(5));v.setAlpha(.82f);
+        v.animate().translationY(0).alpha(1).setDuration(220)
+            .setInterpolator(new android.view.animation.PathInterpolator(.2f,.8f,.2f,1f)).start();
     }
     static final class ArcCaption extends View {
         final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -174,6 +184,8 @@ abstract class ShoppingUi extends Activity {
         Window w=d.getWindow();w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         w.setGravity(Gravity.BOTTOM);
+        if(motion())w.setWindowAnimations(R.style.MomsSheetMotion);
+        else w.setWindowAnimations(0);
         d.show();w.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels,dp(520)),-2);
         return d;
     }

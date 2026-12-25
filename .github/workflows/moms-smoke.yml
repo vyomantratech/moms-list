@@ -11,14 +11,14 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: ${{ vars.MOMS_SUPABASE_KEY && 'MomsList-debug' || 'MomsList-offline-test-only' }}
-      - name: Start a small Android 11 device
+      - name: Start an Android 13 device
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           sudo chown "$(id -u)" /dev/kvm
-          sdkmanager "system-images;android-30;google_apis;x86_64" >/dev/null
+          sdkmanager "system-images;android-33;google_apis;x86_64" >/dev/null
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd -n shopping -k "system-images;android-30;google_apis;x86_64"
+          echo no | avdmanager create avd -n shopping -k "system-images;android-33;google_apis;x86_64"
           config=$(find "$HOME" -name shopping.ini -print -quit)
           if [ -n "$config" ]; then export ANDROID_AVD_HOME="$(dirname "$config")"; fi
           emulator -list-avds | grep shopping

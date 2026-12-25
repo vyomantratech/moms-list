@@ -156,6 +156,31 @@ public final class AlertChecks extends Instrumentation {
         runOnMainSync(()->app.inviteDialog.cancel());
         waitForIdleSync();
     }
+    void navigationMotion(){
+        final View[] tabs=new View[4];
+        runOnMainSync(()->{app.dismissWelcome();app.screen(4);});
+        waitForIdleSync();SystemClock.sleep(550);
+        runOnMainSync(()->{
+            tabs[0]=app.nav.getChildAt(0);tabs[1]=app.nav.getChildAt(1);
+            tabs[2]=app.nav.getChildAt(3);tabs[3]=app.nav.getChildAt(4);
+            expect(Math.abs(app.nav.indicatorCenter()-app.nav.indicatorTarget())<1,"Indicator starts on Chats");
+            app.screen(3);
+            expect(app.nav.getChildAt(0)==tabs[0]&&app.nav.getChildAt(4)==tabs[3],"Tab controls persist across page switches");
+            expect(tabs[3].isSelected(),"Profile is selected immediately");
+            if(app.motion())expect(Math.abs(app.nav.indicatorCenter()-app.nav.indicatorTarget())>1,"Indicator travels instead of appearing at destination");
+        });
+        SystemClock.sleep(80);
+        runOnMainSync(()->{
+            app.screen(5);
+            expect(tabs[1].isSelected()&&!tabs[3].isSelected(),"Rapid redirect selects Lists");
+        });
+        SystemClock.sleep(650);
+        runOnMainSync(()->{
+            expect(Math.abs(app.nav.indicatorCenter()-app.nav.indicatorTarget())<1,"Interrupted indicator settles at latest destination");
+            expect(Math.abs(app.nav.indicatorTarget()-(tabs[1].getLeft()+tabs[1].getRight())/2f)<1,"Indicator is centered on Lists");
+            expect(app.page.getTranslationX()==0&&app.page.getTranslationY()==0&&app.page.getAlpha()==1,"Page transition finishes fully visible");
+        });
+    }
     void familyScreens(){
         runOnMainSync(()->{
             app.dismissWelcome();
@@ -253,6 +278,7 @@ public final class AlertChecks extends Instrumentation {
         expect(Alerts.permitted(target),"Notification permission granted");
         invitationChecks(cloud);
         familyScreens();
+        navigationMotion();
         verifyAudioOffer();
         waitForIdleSync();
         runOnMainSync(()->{app.dismissWelcome();app.screen(3);});
