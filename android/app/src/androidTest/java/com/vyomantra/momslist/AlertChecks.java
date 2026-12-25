@@ -107,9 +107,11 @@ public final class AlertChecks extends Instrumentation {
         SystemClock.sleep(500);waitCount(1);
         expect(byTag(id).getPostTime()==added.getPostTime(),"Routine sync neither cancels nor duplicates the alert");
         runOnMainSync(()->{Alerts.dismiss(app,id);app.screen(3);});
-        click("Start live shopping · 1 hr");
+        // Invoke the same internal path from instrumentation, not a public
+        // profile diagnostic button. The service still needs foreground state.
+        runOnMainSync(()->app.alerts.toggleTrip());
         for(int i=0;i<50&&session()==null;i++)SystemClock.sleep(100);
-        expect(session()!=null,"Live shopping service started by user");
+        expect(session()!=null,"Live shopping service starts via the internal test path");
         getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME);
         for(int i=0;i<50&&app.started;i++)SystemClock.sleep(100);
         expect(!app.started&&session()!=null,"Session remains active with Mom’s List in the background");
@@ -146,7 +148,13 @@ public final class AlertChecks extends Instrumentation {
             app.openAccount();app.screen(0);app.pending();
         });
         waitForIdleSync();
-        expect(app.inviteDialog!=null&&app.inviteDialog.isShowing(),"Signed-in member can review the invitation");
+        expect(app.inviteDialog==null&&!TermsAcceptance.accepted(app)&&app.nav.getVisibility()==View.GONE,
+            "Invitation cannot open before the signed-in member accepts the current terms");
+        expect(HOME.equals(app.prefs.getString("company.pending","")),"Pending invitation is kept while terms are displayed");
+        click("I agree and continue");
+        expect(TermsAcceptance.accepted(app)&&TermsAcceptance.VERSION.equals(app.account.getString(TermsAcceptance.KEY,"")),
+            "Affirmative acceptance saves the current version to this account");
+        expect(app.inviteDialog!=null&&app.inviteDialog.isShowing(),"Signed-in member can now review the invitation");
         runOnMainSync(()->app.inviteDialog.cancel());
         waitForIdleSync();
         expect(!app.prefs.contains("company.pending")&&app.room.isEmpty(),"Cancel leaves membership and the basket alone");
@@ -198,8 +206,13 @@ public final class AlertChecks extends Instrumentation {
                 // acquire a token in this disposable offline emulator.
                 cloud.prefs.edit().putString("uid",fixture).putString("fullName","Provider Name")
                     .putString("shoppingName","").putString("email","new@example.invalid").commit();
-                pending.edit().putBoolean("profileSetupPending",true).commit();
+                pending.edit().putBoolean("profileSetupPending",true).putString(TermsAcceptance.KEY,"outdated-revision").commit();
                 app.openAccount();app.screen(4);
+                expect(!TermsAcceptance.accepted(app)&&app.nav.getVisibility()==View.GONE&&app.setupHandleField==null,
+                    "A different account and older terms revision cannot use the first account's acceptance");
+                // Explicit fixture acceptance for a separate Google profile-setup test.
+                pending.edit().putString(TermsAcceptance.KEY,TermsAcceptance.VERSION).commit();
+                app.screen(4);
                 expect(app.nav.getVisibility()==View.GONE&&app.setupHandleField!=null,"Pending Google sign-in opens profile setup before navigation");
                 expect(app.value(app.fullField).isEmpty()&&app.value(app.aliasField).isEmpty()
                     &&app.value(app.setupHandleField).isEmpty(),"Provider name is not prefilled in the profile setup");
@@ -285,6 +298,21 @@ public final class AlertChecks extends Instrumentation {
             expect(app.hub.results.getChildCount()==1&&app.hub.results.getChildAt(0) instanceof TextView,"Search excludes non-matching people");
             app.hub.filter=0;app.hub.query.setText("");
             app.chats.open(peer);
+            ArrayList<View> details=new ArrayList<>();
+            app.chats.header.findViewsWithText(details,"Contact info",View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+            View contactInfo=null;
+            for(View button:details)if("Contact info".equals(String.valueOf(button.getContentDescription())))contactInfo=button;
+            expect(contactInfo!=null&&contactInfo.performClick()&&app.chats.info.shown.isShowing(),"Contact info opens from chat header offline");
+            app.chats.info.dismiss();
+            app.chats.open(Cloud.obj("id",HOME,"group",true,"title","Family"));
+            details.clear();app.chats.header.findViewsWithText(details,"Group info",View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+            View groupInfo=null;
+            for(View button:details)if("Group info".equals(String.valueOf(button.getContentDescription())))groupInfo=button;
+            expect(groupInfo!=null&&groupInfo.performClick()&&app.chats.info.shown.isShowing(),"Group info opens from chat header offline");
+            ArrayList<View> controls=new ArrayList<>();
+            app.chats.info.shown.getWindow().getDecorView().findViewsWithText(controls,"Add member",View.FIND_VIEWS_WITH_TEXT);
+            expect(controls.isEmpty(),"No owner management controls without server confirmation");
+            app.chats.info.dismiss();app.chats.open(peer);
             app.chats.draw(new JSONArray().put(Cloud.obj("id",1,"kind","text","body","பால்","name","shopper","mine",false))
                 .put(Cloud.obj("id",2,"kind","voice","body","Voice note","mine",true,"seen",1)));
             expect(app.chats.feed.getChildCount()==2,"Tamil message and voice bubble render");
@@ -364,6 +392,7 @@ public final class AlertChecks extends Instrumentation {
         expect(Alerts.permitted(target),"Notification permission granted");
         invitationChecks(cloud);
         googleProfileSetup(cloud);
+        brandedPopups();
         familyScreens();
         navigationMotion();
         verifyAudioOffer();
@@ -374,7 +403,14 @@ public final class AlertChecks extends Instrumentation {
         JobInfo job=scheduler.getPendingJob(Alerts.JOB);
         expect(job!=null&&job.isPersisted()&&job.isPeriodic()&&job.getRequiredNetwork()!=null,"Persisted periodic network job enabled");
         expect(app.account.getBoolean("alerts",false),"Opt-in saved");
-        click("Send test notification");
+        runOnMainSync(()->{
+            for(String label:new String[]{"Start live shopping","Send test notification","Replay intro"}){
+                ArrayList<View> views=new ArrayList<>();
+                app.page.findViewsWithText(views,label,View.FIND_VIEWS_WITH_TEXT);
+                expect(views.isEmpty(),"No profile diagnostic control: "+label);
+            }
+            expect(Alerts.post(app,app.me,"",""),"Internal test notification path succeeds");
+        });
         waitCount(1);
         expect(active()[0].getId()==Alerts.TEST,"Test notification delivered by Android");
         Alerts.manager(target).cancelAll();waitCount(0);

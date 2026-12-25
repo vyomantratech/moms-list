@@ -30,6 +30,7 @@ jobs:
           timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
           adb shell wm size 720x1600
           adb shell wm density 320
+          adb shell cmd uimode night no
           adb shell input keyevent 82
           adb shell wm dismiss-keyguard
           adb shell svc wifi disable
@@ -47,6 +48,13 @@ jobs:
           public class Preview {
               public static void main(String[] args) throws Exception {
                   BufferedImage input=ImageIO.read(new File(args[0]));
+                  if(args[1].startsWith("rgb:")){
+                      int rgb=Integer.parseInt(args[1].substring(4),16),count=0;
+                      for(int y=0;y<input.getHeight();y++)for(int x=0;x<input.getWidth();x++)
+                          if((input.getRGB(x,y)&0xffffff)==rgb)count++;
+                      if(count<500)throw new AssertionError("Expected palette background "+args[1]+", found "+count+" pixels");
+                      System.out.println("Confirmed "+args[1]+": "+count+" pixels");return;
+                  }
                   int w=Integer.parseInt(args[1]), h=input.getHeight()*w/input.getWidth();
                   BufferedImage out=new BufferedImage(w,h,BufferedImage.TYPE_INT_RGB);
                   Graphics2D g=out.createGraphics();
@@ -160,6 +168,10 @@ jobs:
           fixture_file('user.offline-fixture',ET.tostring(legacy))
           start(4)
           no_keyboard()
+          find('Terms of Service')
+          assert 'Chats' not in {node.get('text') for node in nodes()}
+          screen('terms-required')
+          find('I agree and continue',True)
           find('Chats',False,'Button')
           screen('chats')
           find('Unread',True)
@@ -242,17 +254,31 @@ jobs:
           find('Meera',False,'EditText')
           screen('edit-profile')
           find('Cancel',True)
-          find('Berry theme',True)
-          time.sleep(1)
+          find('Green / Mint',False,'Button')
+          sp.run(['java','-cp','/tmp','Preview','profile.png','rgb:f7f8f4'],check=True)
+          find('Next theme',True)
+          find('Berry',False,'Button')
+          assert ET.fromstring(shell('run-as','com.vyomantra.momslist','cat','shared_prefs/shopping.xml')).find("./boolean[@name='berry']").get('value')=='true'
           find('Chats',True,'Button')
           screen('berry')
+          sp.run(['java','-cp','/tmp','Preview','berry.png','rgb:fff7f4'],check=True)
           find('Profile',True,'Button')
-          find('Berry theme',True)
-          time.sleep(1)
-          find('Dark mode',True)
-          time.sleep(1)
-          find('Dark mode')
+          find('Previous theme',True)
+          find('Green / Mint',False,'Button')
+          # The current palette itself is also a cycle button.
+          find('Green / Mint',True,'Button')
+          find('Berry',False,'Button')
+          find('Next theme',True)
+          find('Green / Mint',False,'Button')
+          assert ET.fromstring(shell('run-as','com.vyomantra.momslist','cat','shared_prefs/shopping.xml')).find("./boolean[@name='berry']").get('value')=='false'
+          # Android's actual system setting must drive dark mode, not a local switch.
+          shell('cmd','uimode','night','yes')
+          time.sleep(1.5)
+          find('Green / Mint',False,'Button')
+          assert 'Dark mode' not in {node.get('text','') for node in nodes()}
+          assert ET.fromstring(shell('run-as','com.vyomantra.momslist','cat','shared_prefs/shopping.xml')).find("./boolean[@name='dark']") is None
           screen('profile-dark')
+          sp.run(['java','-cp','/tmp','Preview','profile-dark.png','rgb:0e1919'],check=True)
           find('Chats',True,'Button')
           find('Open current list',True)
           find('Clear search',True)
@@ -315,14 +341,14 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Android-test-runner
-      - name: Start an offline Android 15 device
+      - name: Start an offline Android 16 device
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           sudo chown "$(id -u)" /dev/kvm
-          sdkmanager "system-images;android-35;google_apis;x86_64" >/dev/null
+          sdkmanager "system-images;android-36;google_apis;x86_64" >/dev/null
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd -n shopping -k "system-images;android-35;google_apis;x86_64"
+          echo no | avdmanager create avd -n shopping -k "system-images;android-36;google_apis;x86_64"
           config=$(find "$HOME" -name shopping.ini -print -quit)
           if [ -n "$config" ]; then export ANDROID_AVD_HOME="$(dirname "$config")"; fi
           emulator -list-avds | grep shopping

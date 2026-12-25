@@ -21,24 +21,16 @@ final class AlertOptions {
             if(a.tab==3)a.screen(3);
         }
     }
-    Button tripButton;
-    void updateTripButton(){
-        if(tripButton==null||a.tab!=3)return;
-        String text=LiveTrip.active(a.me)?
-            a.tr("Stop live shopping|நேரடி அறிவிப்புகளை நிறுத்து|लाइव खरीदारी बंद करें|ಲೈವ್ ಶಾಪಿಂಗ್ ನಿಲ್ಲಿಸಿ|లైవ్ షాపింగ్ ఆపు|ലൈവ് ഷോപ്പിംഗ് നിർത്തുക"):
-            a.tr("Start live shopping · 1 hr|நேரடி அறிவிப்புகள் · 1 மணி|लाइव खरीदारी · 1 घंटा|ಲೈವ್ ಶಾಪಿಂಗ್ · 1 ಗಂಟೆ|లైవ్ షాపింగ్ · 1 గంట|ലൈവ് ഷോപ്പിംഗ് · 1 മണിക്കൂർ");
-        if(!text.contentEquals(tripButton.getText()))tripButton.setText(text);
-    }
+    /** Retained for offline instrumentation of the foreground service. No
+     * normal account setting launches a manual diagnostic session. */
     void toggleTrip(){
         try{
             if(LiveTrip.active(a.me))LiveTrip.stop(a);
             else if(Alerts.permitted(a)&&a.account.getBoolean("alerts",false))LiveTrip.start(a);
             else{a.screen(3);return;}
-            a.timer.postDelayed(this::updateTripButton,400);
         }catch(RuntimeException ex){a.tip("Android couldn't start live shopping. Check your notification settings.");}
     }
     void refreshAlerts(){
-        updateTripButton();
         if(LiveTrip.active(a.me))return;
         if(!a.started||a.busy||checkingAlerts||a.me.isEmpty()||!a.account.getBoolean("alerts",false))return;
         long now=android.os.SystemClock.elapsedRealtime();
@@ -92,16 +84,8 @@ final class AlertOptions {
             if(!Alerts.permitted(a)){systemAlerts();return;}
             notifications(true);
         });
-        tripButton=null;
         if(opted&&allowed){
-            a.put(a.hub.body,a.label(a.tr("Live shopping checks your groups about every 9 seconds, even with the screen off. It uses extra data and battery. Otherwise, background checks can take 15 minutes or more.|திரை அணைந்தாலும் சுமார் 9 வினாடிகளுக்கு ஒருமுறை சரிபார்க்கும். அதிக டேட்டா மற்றும் பேட்டரி தேவை. சாதாரணமாக 15 நிமிடங்கள் அல்லது கூடுதல் நேரம் ஆகலாம்.|लाइव मोड में स्क्रीन बंद होने पर भी लगभग हर 9 सेकंड में जाँच होती है। डेटा और बैटरी अधिक लगती है। सामान्य जाँच में 15 मिनट या अधिक लग सकते हैं।|ಲೈವ್ ಮೋಡ್ ಪ್ರತಿ 9 ಸೆಕೆಂಡಿಗೆ ಪರಿಶೀಲಿಸುತ್ತದೆ. ಹೆಚ್ಚು ಡೇಟಾ ಮತ್ತು ಬ್ಯಾಟರಿ ಬಳಸುತ್ತದೆ. ಸಾಮಾನ್ಯವಾಗಿ 15 ನಿಮಿಷ ಅಥವಾ ಹೆಚ್ಚು ಬೇಕಾಗಬಹುದು.|లైవ్ మోడ్ ప్రతి 9 సెకన్లకు తనిఖీ చేస్తుంది. ఎక్కువ డేటా, బ్యాటరీ వాడుతుంది. సాధారణంగా 15 నిమిషాలు లేదా ఎక్కువ పట్టవచ్చు.|ലൈവ് മോഡ് 9 സെക്കൻഡ് ഇടവിട്ട് പരിശോധിക്കും. കൂടുതൽ ഡാറ്റയും ബാറ്ററിയും ഉപയോഗിക്കും. സാധാരണയായി 15 മിനിറ്റോ കൂടുതലോ എടുക്കാം."),13,a.MUTED,false),9,false);
-            tripButton=a.put(a.hub.body,a.button("",a.SOFT,v->toggleTrip()),10,false);
-            a.withIcon(tripButton,"basket",a.GREEN);updateTripButton();
-            Button test=a.put(a.hub.body,a.link(a.tr("Send test notification|சோதனை அறிவிப்பை அனுப்பு|टेस्ट सूचना भेजें|ಪರೀಕ್ಷಾ ಸೂಚನೆ ಕಳುಹಿಸಿ|పరీక్ష నోటిఫికేషన్ పంపు|പരീക്ഷണ അറിയിപ്പ് അയയ്ക്കുക"),v->{
-                if(Alerts.post(a,a.me,"",""))a.tip(a.t("Check your notification shade.","அறிவிப்புகளைப் பார்க்கவும்."));
-                else{a.tip("Check Android notification settings.");a.screen(3);}
-            }),2,false);
-            a.withIcon(test,"bell",a.GREEN);
+            a.put(a.hub.body,a.label(a.tr("Background group updates may take 15 minutes or longer. Open Mom’s List to sync sooner.|பின்னணி குழு புதுப்பிப்புகளுக்கு 15 நிமிடங்கள் அல்லது கூடுதல் நேரம் ஆகலாம். விரைவாகப் புதுப்பிக்க Mom’s List ஐத் திறக்கவும்.|बैकग्राउंड समूह अपडेट में 15 मिनट या अधिक लग सकते हैं। जल्दी सिंक के लिए Mom’s List खोलें।|ಹಿನ್ನೆಲೆ ಗುಂಪಿನ ನವೀಕರಣಕ್ಕೆ 15 ನಿಮಿಷ ಅಥವಾ ಹೆಚ್ಚು ಬೇಕಾಗಬಹುದು. ವೇಗದ ಸಿಂಕ್‌ಗಾಗಿ Mom’s List ತೆರೆಯಿರಿ.|బ్యాక్‌గ్రౌండ్ గ్రూప్ అప్‌డేట్‌లకు 15 నిమిషాలు లేదా ఎక్కువ పట్టవచ్చు. త్వరగా సింక్ చేయడానికి Mom’s List తెరవండి.|പശ്ചാത്തല ഗ്രൂപ്പ് അപ്‌ഡേറ്റുകൾക്ക് 15 മിനിറ്റോ കൂടുതലോ എടുത്തേക്കാം. വേഗത്തിൽ സമന്വയിപ്പിക്കാൻ Mom’s List തുറക്കുക."),13,a.MUTED,false),9,false);
         }else if(!allowed&&(opted||a.prefs.getBoolean("alertPermissionAsked",false)||android.os.Build.VERSION.SDK_INT<33)){
             a.put(a.hub.body,a.label(a.t("Android has blocked alerts. Your lists will still sync when you open them.","அறிவிப்புகள் முடக்கப்பட்டுள்ளன. பட்டியலைத் திறக்கும்போது அது புதுப்பிக்கப்படும்."),13,a.MUTED,false),8,false);
             a.put(a.hub.body,a.link(a.t("Open notification settings","அறிவிப்பு அமைப்புகளைத் திற"),v->systemAlerts()),0,false);

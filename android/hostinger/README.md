@@ -1,14 +1,15 @@
 # Mom’s List on Hostinger
 
-Use the **MomsList-debug** and **Hostinger-preview** ZIPs from the same [Android debug run](https://github.com/vyomantratech/moms-list/actions/workflows/moms-debug.yml). Extract the APK for your phone. The separate website ZIP contains only the two files below. No Firebase or DNS changes are needed for an existing HTTPS site.
+Use the **MomsList-debug** and **Hostinger-preview** ZIPs from the same [Android debug run](https://github.com/vyomantratech/moms-list/actions/workflows/moms-debug.yml). Extract the APK for your phone. The separate website ZIP contains only the three files below. No Firebase or DNS changes are needed for an existing HTTPS site.
 
 ## Test with the team
 
 1. Open Hostinger hPanel → Websites → Manage site → Files → File Manager. Locate the document root serving **momslist.vyomantratech.com**. It can be a subfolder of the main site. Check the subdomain mapping first.
-2. Check for existing files at both destinations and keep a backup. If there is an existing association file, merge only the intended statement and preserve all other entries. If the site uses a deployment pipeline, add the files to its static public directory so future deploys keep them.
+2. Check for existing files at all destinations and keep a backup. If there is an existing association file, merge only the intended statement and preserve all other entries. If the site uses a deployment pipeline, add the files to its static public directory so future deploys keep them.
 3. Extract the **Hostinger-preview** ZIP at the subdomain root. Preserve the leading dot on `.well-known`. Check that these paths work without login, redirects or a catch-all HTML rewrite.
    - [/.well-known/assetlinks.json](https://momslist.vyomantratech.com/.well-known/assetlinks.json) must return HTTP 200 and `application/json`. The package is `com.vyomantra.momslist`. The matching SHA-256 certificate is in the build log.
    - [/join/index.html](https://momslist.vyomantratech.com/join/) must render at `/join/`. Without a code it tells visitors to open the original invitation. Keep this page free of trackers and third-party scripts.
+   - [/delete-account/](https://momslist.vyomantratech.com/delete-account/) must display the public account deletion request instructions. Verify that the support mailbox is monitored and configured before public release.
 4. Install the matching preview APK after publishing the files. If the old APK has a different signer, preserve any local lists before removing it. Uninstalling erases local app data.
 5. Use two test accounts. Share a new group invitation through WhatsApp, open it on the other phone, sign in if required and tap **Accept**. Verify the correct basket opens. Test a shared copy separately. Reusing a redeemed ticket should fail. The browser fallback offers **Open Mom’s List** and **Copy invitation link**. A preview or link scanner cannot redeem the link by requesting the page.
 

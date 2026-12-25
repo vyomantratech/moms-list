@@ -18,6 +18,10 @@
 
 Mom’s List helps households plan a shop together. Keep a private list on your phone, share a new list with someone you trust, or shop from the same family basket while you talk. A photo or voice note can tell the shopper exactly which packet to pick up.
 
+## Alpha05 candidate (work in progress)
+
+The Android motion-polish branch targets Android 16/API 36 and provides a fresh debug APK plus an **unsigned** AAB. The earlier alpha04 link below remains the last published preview until the new build is verified. New features include the founder's exact launcher artwork, sliding navigation, profile setup, system appearance and palette carousel, original-quality photo handling, contact/group information, in-app call tones, and account-deletion request/terms UI. Shared original photos, group management, chat avatars and account deletion need the accompanying reviewed backend setup before live use. See [release checklist](PLAY-RELEASE-CHECKLIST.md). No Firebase or billing changes are included.
+
 ## Try Mom’s List 2.0
 
 **Android preview · v2.0.0-alpha04 · build 12 · 24 December 2026**
@@ -44,7 +48,7 @@ Sign in to GitHub, download the ZIP and extract `app-debug.apk`. Install the sam
 | Family groups and invitations | **Contacts → Groups** or **+ → Groups** |
 | Trip history | **Lists → clock icon** |
 | Contact nicknames | **Contacts → long-press a person → Name on this phone** |
-| Red and gold design | **Profile → Berry theme**. Green and mint are the defaults. Both palettes support light and dark mode. |
+| Color themes | **Profile → Theme carousel**: Green / Mint or Berry (red and gold). Light and dark follow your device automatically. |
 
 ## Choose how to share
 
@@ -69,7 +73,7 @@ The pilot allows **15 minutes of calls per person per UTC day**. Both participan
 - **Lists** shows active lists under **To buy**. **Sent** and **Received** also show shared lists from that set. **Finished** shows trips saved on this phone.
 - **Contacts** holds requests, QR codes and profile sharing. Matching a selected contact detail requires verification and opt-in. The app does not upload a whole address book.
 - **The item field** shows up to five matches as you type. Search 4,024 catalogue entries across 93 categories, or enter your own item, quantity and unit.
-- Use **Notes & photos** to attach a picture or leave instructions, such as which rice to buy. Pinch or double-tap to zoom. The app fits new uploads within the existing size limits. Earlier thumbnails retain their original detail.
+- Use **Notes & photos** to attach a picture or leave instructions, such as which rice to buy. Pinch or double-tap to zoom. Alpha05 keeps posted photo originals up to 10 MiB; large shared originals require the staged private Storage setup. Earlier attachments remain readable.
 - **Finish trip** saves a copy in **History** on your phone and clears the active basket. Finished named private lists move out of To buy. Open a saved trip to copy it to a new list. For a group, this also clears the list on other members’ phones when they sync.
 - **Profile** lets you edit your shopping name and photo, switch themes and choose English, Tamil, Hindi, Kannada, Telugu or Malayalam. Some chat, settings and catalogue text remains in English. Profile counts include saved trips and checked items in the cached lists.
 
@@ -82,10 +86,9 @@ Turn on **Profile → Group notifications** and allow Android notifications. Pri
 | Phone state | When the app checks for changes |
 | --- | --- |
 | App open | On a private update, with a fallback check about every 9 seconds |
-| **Start live shopping · 1 hr** enabled | About every 9 seconds for up to an hour, including in the background. Tap **Stop** to end it early. |
 | Regular background use | About every 15 minutes or longer, depending on connectivity and Android power settings |
 
-Your own edits are silent. **Send test notification** checks only the phone’s ability to display an alert. To test a real update, let the shared basket sync on both phones, then add an item from the other account. For faster background checks and incoming calls, turn on **Start live shopping · 1 hr** in Profile. This uses extra battery and data.
+Your own edits are silent. To test a real update, let the shared basket sync on both phones, then add an item from the other account. Group notifications are the user-facing preference; internal test notification and foreground-service checks are exercised by instrumentation, not Profile controls.
 
 ## Preview links and deployment
 

@@ -57,7 +57,7 @@ public class MainActivity extends ShoppingUi {
         pendingMic=action;requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},214);
     }
     void changed(String event,String id){
-        if(me.isEmpty()||cloud.setupPending())return;
+        if(!TermsAcceptance.accepted(this)||cloud.setupPending())return;
         if(event.equals("call")||event.equals("resume"))calls.check();
         if(!started)return;
         if(event.equals("basket")||event.equals("resume")){
@@ -98,9 +98,9 @@ public class MainActivity extends ShoppingUi {
     @Override protected void onStart(){
         super.onStart();
         started=visible=true;
-        if(!cloud.setupPending()){
+        if(TermsAcceptance.accepted(this)&&!cloud.setupPending()){
             events.start();if(!chats.thread.isEmpty())chats.refresh();
-            if(!me.isEmpty())calls.check();
+            calls.resumed();if(!me.isEmpty())calls.check();
             alerts.nextAlertCheck=0;alerts.restoreAlerts();
         }
         timer.post(tick);if(showOnStart&&!sharing&&!calls.busy()&&pendingMic==null)showWelcome();
@@ -116,7 +116,7 @@ public class MainActivity extends ShoppingUi {
         }
     }
     @Override protected void onStop(){
-        started=visible=false;timer.removeCallbacks(tick);dismissWelcome();notes.stop();
+        started=visible=false;timer.removeCallbacks(tick);dismissWelcome();notes.stop();calls.suspended();
         if(!calls.busy())events.stop();
         if(chats.editor!=null)account.edit().putString("draft."+chats.thread,value(chats.editor)).apply();
         showOnStart=true;
@@ -241,7 +241,11 @@ public class MainActivity extends ShoppingUi {
         prefs=getSharedPreferences("shopping",MODE_PRIVATE);
         cloud=new Cloud(this);events=new FamilyEvents(cloud,this::changed);
         lang=prefs.getInt("language",prefs.getBoolean("ta",false)?1:0);ta=lang==1;
-        dark=prefs.getBoolean("dark",(getResources().getConfiguration().uiMode&48)==32);
+        // Android owns light/dark mode. uiMode is intentionally not listed
+        // in manifest configChanges, so a system night-mode change recreates
+        // this Activity with the same saved account, tab and selected colors.
+        dark=(getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        if(prefs.contains("dark"))prefs.edit().remove("dark").apply();
         palette();brand(prefs.getBoolean("berry",false));
         openAccount();loadCatalog();
         getWindow().setStatusBarColor(PAPER);getWindow().setNavigationBarColor(PAPER);
@@ -270,7 +274,7 @@ public class MainActivity extends ShoppingUi {
             setupName=state.getString("setupName","");setupAlias=state.getString("setupAlias","");setupUsername=state.getString("setupUsername","");
         }
         screen(state==null?4:state.getInt("tab"));
-        if(state!=null&&tab==0&&!me.isEmpty()&&state.getBoolean("composer")&&me.equals(state.getString("owner"))&&room.equals(state.getString("room"))){
+        if(state!=null&&tab==0&&TermsAcceptance.accepted(this)&&state.getBoolean("composer")&&me.equals(state.getString("owner"))&&room.equals(state.getString("room"))){
             draft=state.getString("note","");draftPhoto=state.getString("attachment","");commentDialog();
         }
         if(state==null)incoming(getIntent());else pending();
@@ -301,6 +305,7 @@ public class MainActivity extends ShoppingUi {
     Button action(String s,int col,View.OnClickListener l){return put(page,button(s,col,l),9,false);}
     @Override public void onBackPressed(){
         if(welcome!=null){dismissWelcome();return;}
+        if(!me.isEmpty()&&!TermsAcceptance.accepted(this)){signOutPrompt();return;}
         if(cloud.setupPending()){signOutPrompt();return;}
         if(me.isEmpty()&&authMode!=LOGIN){authPage(LOGIN);return;}
         if(!chats.thread.isEmpty()){screen(4);return;}
@@ -327,10 +332,11 @@ public class MainActivity extends ShoppingUi {
         }
         name=null;qty=null;unit=null;matches=null;rows=null;
         authPrimary=null;authMessage=null;emailField=fullField=aliasField=null;
-        alerts.tripButton=null;tab=n;page.removeAllViews();status=null;
+        tab=n;page.removeAllViews();status=null;
         page.requestFocus();scroll.scrollTo(0,0);
         nav.setVisibility(me.isEmpty()?View.GONE:View.VISIBLE);
         if(me.isEmpty()){loginScreen();return;}
+        if(!TermsAcceptance.accepted(this)){TermsAcceptance.show(this);return;}
         if(cloud.setupPending()){nav.setVisibility(View.GONE);profileSetup();return;}
         hub.navigation(n,hadVisibleNavigation&&previousTab!=n);
         if(n==0)nav.setVisibility(View.GONE);
@@ -368,17 +374,21 @@ public class MainActivity extends ShoppingUi {
             }
         });
     }
-    void call(JSONObject p,Done done){request(()->cloud.rpc(p),done);}
+    void call(JSONObject p,Done done){
+        if(!TermsAcceptance.accepted(this)){screen(4);return;}
+        request(()->cloud.rpc(p),done);
+    }
     void signed(JSONObject result){
         if(!result.optBoolean("ok")){tip("Check your email, verify your address and sign in.");return;}
         authMode=LOGIN;lastMail=registrationName=registrationAlias="";
         setupName=setupAlias=setupUsername="";
         openAccount();
-        if(cloud.setupPending()){screen(4);return;}
+        if(!TermsAcceptance.accepted(this)||cloud.setupPending()){screen(4);return;}
         finishSignIn();
     }
     void finishSignIn(){
         screen(4);
+        if(!TermsAcceptance.accepted(this)||cloud.setupPending())return;
         if(prefs.contains("items")&&!prefs.getString("items","[]").equals("[]")){
             confirm("Import previous local list?","Add the items from the earlier version on this device to your personal basket?",()->{
                 selectRoom("","");undo=encode();ArrayList<Item> old=new ArrayList<>(items);
@@ -548,7 +558,7 @@ public class MainActivity extends ShoppingUi {
         sub(join?t("Shared lists use your nickname or first name.","குழுவில் புனைப்பெயர் அல்லது உங்கள் முதல் பெயர் தெரியும்."):
             reset?t("Enter your email and open the reset link on this phone.","இந்த மொபைலில் மின்னஞ்சல் இணைப்பைத் திறக்கவும்."):
             tr("Sign in to your shopping lists.|உங்கள் பட்டியல்களைப் பார்க்க உள்நுழையவும்.|अपनी सूचियों में साइन इन करें।|ನಿಮ್ಮ ಪಟ್ಟಿಗೆ ಲಾಗಿನ್ ಮಾಡಿ.|మీ జాబితాలకు లాగిన్ చేయండి.|ലിസ്റ്റുകൾ കാണാൻ ലോഗിൻ ചെയ്യുക."));
-        if(Cloud.KEY.isEmpty())sub("Offline test build · sign-in unavailable.");
+        if(Cloud.KEY.isEmpty())sub(t("Sign-in is currently unavailable.","தற்போது உள்நுழைய முடியவில்லை."));
         fullField=join?person(page,fullText(),t("Your name","உங்கள் பெயர்"),registrationName,80):null;
         aliasField=join?person(page,aliasText(),t("Nickname","புனைப்பெயர்"),registrationAlias,36):null;
         fieldLabel(page,emailText());
@@ -612,9 +622,16 @@ public class MainActivity extends ShoppingUi {
     }
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);incoming(i);}
     void incoming(Intent i){
+        // Invitations and profile links are saved for later; notification
+        // shortcuts cannot open a posting surface before acceptance.
+        if(!me.isEmpty()&&!TermsAcceptance.accepted(this)
+            &&(CallService.CHAT.equals(i.getAction())||CallService.OPEN.equals(i.getAction())
+                ||CallService.END.equals(i.getAction())||Alerts.PREVIEW.equals(i.getAction())||Alerts.OPEN.equals(i.getAction()))){
+            screen(4);return;
+        }
         if(CallService.CHAT.equals(i.getAction())&&!me.isEmpty()){showOnStart=false;dismissWelcome();screen(4);return;}
         if(CallService.END.equals(i.getAction())){if(calls.busy())confirm("End your call?","Disconnect this voice call.",()->calls.end(true));return;}
-        if(CallService.OPEN.equals(i.getAction())){showOnStart=false;dismissWelcome();if(calls.busy())calls.basket();else timer.post(()->calls.check());return;}
+        if(CallService.OPEN.equals(i.getAction())){showOnStart=false;dismissWelcome();if(calls.busy()&&!calls.hasIncoming())calls.basket();else timer.post(()->calls.check());return;}
         if(chats.people.incoming(i))return;
         if(alerts.openAlert(i))return;
         android.net.Uri u=i.getData();
@@ -640,7 +657,7 @@ public class MainActivity extends ShoppingUi {
     Dialog inviteDialog;
     void pending(){
         String code=InviteLinks.valid(prefs.getString("company.pending",""));
-        if(me.isEmpty()||cloud.setupPending()||code==null||(inviteDialog!=null&&inviteDialog.isShowing()))return;
+        if(!TermsAcceptance.accepted(this)||cloud.setupPending()||code==null||(inviteDialog!=null&&inviteDialog.isShowing()))return;
         showOnStart=false;dismissWelcome();
         String user=me;
         Runnable clear=()->{
@@ -764,9 +781,9 @@ public class MainActivity extends ShoppingUi {
                 // account; reopen its normal UI rather than a stale setup form.
                 setupHandleField=null;openAccount();finishSignIn();
             }
-            if(!cloud.setupPending()){sync();alerts.refreshAlerts();}
-            if(!me.isEmpty()&&!cloud.setupPending()){
-                if(!events.connected()&&!calls.connectingOrActive())calls.check();
+            if(TermsAcceptance.accepted(MainActivity.this)&&!cloud.setupPending()){sync();alerts.refreshAlerts();}
+            if(TermsAcceptance.accepted(MainActivity.this)&&!cloud.setupPending()){
+                if(!calls.connectingOrActive())calls.check();
                 if(!events.connected()&&tab==4&&chats.thread.isEmpty()&&!chats.people.handle().isEmpty()&&hub.query!=null)hub.refresh();
                 if(!chats.thread.isEmpty())chats.refresh();
             }
@@ -774,7 +791,7 @@ public class MainActivity extends ShoppingUi {
         }
     }};
     void sync(){
-        if(!started||me.isEmpty()||room.isEmpty()||loading||tab!=0||busy)return;
+        if(!started||!TermsAcceptance.accepted(this)||room.isEmpty()||loading||tab!=0||busy)return;
         String id=room,user=me,k=key(),snapshot=account.getString(key(),"[]");
         long rev=account.getLong("rev."+room,-1);
         boolean dirty=account.getBoolean("dirty."+id,false);
@@ -934,29 +951,79 @@ public class MainActivity extends ShoppingUi {
             row.setContentDescription(text+", "+(on?"On":"Off"));
         }
     }
+    Button themePreview;
+    String themeName(){return berry?t("Berry","பெர்ரி"):t("Green / Mint","பச்சை / புதினா");}
+    void themeCarousel(LinearLayout parent){
+        if(parent.getChildCount()>0)rule(parent,0);
+        LinearLayout group=put(parent,line(true),0,false);pad(group,12,9);
+        TextView heading=put(group,label(tr("Theme|நிறத் தீம்|थीम|ಥೀಮ್|థీమ్|തീം"),13,MUTED,true),0,false);
+        if(android.os.Build.VERSION.SDK_INT>=28)heading.setAccessibilityHeading(true);
+        LinearLayout carousel=put(group,line(false),6,false);
+        ImageButton previous=put(carousel,iconButton("previous",tr("Previous theme|முந்தைய தீம்|पिछली थीम|ಹಿಂದಿನ ಥೀಮ್|మునుపటి థీమ్|മുമ്പത്തെ തീം"),INK,v->cycleTheme(-1)),0,false);
+        square(previous,48);ripple(previous,bg(WASH,17));
+        themePreview=put(carousel,button(themeName(),WASH,v->cycleTheme(1)),4,true);
+        themePreview.setTextColor(INK);themePreview.setTextSize(15);themePreview.setMinHeight(dp(48));
+        themePreview.setGravity(Gravity.CENTER);
+        android.graphics.drawable.Drawable swatches=new android.graphics.drawable.Drawable(){
+            final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override public void draw(Canvas c){
+                Rect r=getBounds();float size=r.height(),radius=size*.43f;
+                int[] colors={BANNER,ACCENT,SUN};
+                for(int i=0;i<colors.length;i++){
+                    float x=r.left+radius+i*(r.width()-2*radius)/2f;
+                    pen.setColor(EDGE);c.drawCircle(x,r.exactCenterY(),radius,pen);
+                    pen.setColor(colors[i]);c.drawCircle(x,r.exactCenterY(),radius-dp(1),pen);
+                }
+            }
+            @Override public void setAlpha(int alpha){}
+            @Override public void setColorFilter(ColorFilter filter){}
+            @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+        };
+        swatches.setBounds(0,0,dp(42),dp(18));
+        themePreview.setCompoundDrawablesRelative(swatches,null,null,null);
+        themePreview.setCompoundDrawablePadding(dp(6));
+        themePreview.setContentDescription(themeName());
+        if(android.os.Build.VERSION.SDK_INT>=30)themePreview.setStateDescription(tr("Current theme, tap to change|தற்போதைய தீம், மாற்ற தட்டவும்|वर्तमान थीम, बदलने के लिए टैप करें|ಪ್ರಸ್ತುತ ಥೀಮ್, ಬದಲಿಸಲು ಟ್ಯಾಪ್ ಮಾಡಿ|ప్రస్తుత థీమ్, మార్చడానికి నొక్కండి|നിലവിലെ തീം, മാറ്റാൻ ടാപ്പുചെയ്യുക"));
+        ImageButton following=put(carousel,iconButton("next",tr("Next theme|அடுத்த தீம்|अगली थीम|ಮುಂದಿನ ಥೀಮ್|తదుపరి థీమ్|അടുത്ത തീം"),INK,v->cycleTheme(1)),4,false);
+        square(following,48);ripple(following,bg(WASH,17));
+        put(group,label(tr("Light and dark follow your device.|ஒளி மற்றும் இருள் சாதன அமைப்பைப் பின்பற்றும்.|लाइट और डार्क डिवाइस के अनुसार बदलते हैं।|ಲೈಟ್ ಮತ್ತು ಡಾರ್ಕ್ ಸಾಧನದ ಸೆಟ್ಟಿಂಗ್ ಅನುಸರಿಸುತ್ತವೆ.|లైట్ మరియు డార్క్ పరికరాన్ని అనుసరిస్తాయి.|ലൈറ്റ്, ഡാർക്ക് ഉപകരണത്തിന്റെ ക്രമീകരണം പിന്തുടരും."),12,MUTED,false),6,false);
+    }
+    void cycleTheme(int direction){
+        if(busy){tip("Please wait for the previous request.");return;}
+        // With two palettes either arrow wraps to the other. Persist only the
+        // palette, never light/dark. Update in place so ongoing calls survive.
+        boolean selected=!berry;
+        prefs.edit().putBoolean("berry",selected).apply();
+        int offset=scroll.getScrollY();
+        palette();brand(selected);
+        getWindow().setNavigationBarColor(PAPER);
+        nav.removeAllViews();
+        screen(3);
+        scroll.post(()->{if(tab==3)scroll.scrollTo(0,offset);});
+        if(themePreview!=null){
+            enterPage(themePreview,direction);
+            themePreview.announceForAccessibility(themeName());
+        }
+    }
     void settings(){
         hub.profile();LinearLayout panel=hub.body;
         LinearLayout optionsBox=card(panel,0,0);
         setting(optionsBox,"edit",editText(),"",null,v->editProfile());
         setting(optionsBox,"photo",t("Profile picture","சுயவிவரப் படம்"),"",null,v->photoMenu());
         setting(optionsBox,"language",tr("Language|மொழி|भाषा|ಭಾಷೆ|భాష|ഭാഷ"),languages[lang],null,v->language());
-        setting(optionsBox,"moon",tr("Dark mode|இருள் முறை|डार्क मोड|ಡಾರ್ಕ್ ಮೋಡ್|డార్క్ మోడ్|ഡാർക്ക് മോഡ്"),"",dark,v->{
-            prefs.edit().putBoolean("dark",!dark).apply();recreate();
-        });
-        setting(optionsBox,"eye",t("Berry theme","பெர்ரி நிறம்"),"",berry,v->{
-            prefs.edit().putBoolean("berry",!berry).apply();recreate();
-        });
-        setting(optionsBox,"play","Replay intro","",null,v->showWelcome());
+        themeCarousel(optionsBox);
         alerts.notificationOptions(optionsBox);
         hub.privacy();
         put(panel,label(cloud.prefs.getString("email",""),14,MUTED,false),16,false);
         put(panel,label(tr("Account|கணக்கு|खाता|ಖಾತೆ|ఖాతా|അക്കൗണ്ട്"),14,MUTED,true),20,false);
         setting(card(panel,8,0),"lock",tr("Change password|கடவுச்சொல்லை மாற்று|पासवर्ड बदलें|ಪಾಸ್‌ವರ್ಡ್ ಬದಲಿಸಿ|పాస్‌వర్డ్ మార్చు|പാസ്‌വേഡ് മാറ്റുക"),"",null,v->changePassword());
+        TermsAcceptance.addLink(this,panel);
+        AccountDeletion.add(this,panel);
         Button logout=put(panel,button(tr("Sign out|வெளியேறு|लॉग आउट|ಲಾಗ್ ಔಟ್|లాగ్ అవుట్|ലോഗ് ഔട്ട്"),Color.TRANSPARENT,v->signOutPrompt()),8,false);logout.setTextColor(DANGER);
         centered(panel,"momlist  ·  Vyomantra Technologies",12,MUTED,false,5);
     }
     void signOutPrompt(){
-        confirm("Sign out?","Local lists stay on this phone for your next sign-in.",()->{
+        confirm("Sign out?","Local lists stay on this phone for next sign-in.",()->{
             if(busy||loading){tip("Please wait for sync to finish.");return;}
             if(calls.busy()){tip("End the call before signing out.");return;}
             events.stop();calls.end(false);chats.leave();chats.directory=new JSONObject();pendingMic=null;
@@ -1000,7 +1067,7 @@ public class MainActivity extends ShoppingUi {
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
-        if(result!=RESULT_OK||data==null||me.isEmpty())return;
+        if(result!=RESULT_OK||data==null||!TermsAcceptance.accepted(this))return;
         if(code==People.PHONE||code==People.EMAIL||code==People.SCAN){chats.people.result(code,data);return;}
         if(data.getData()==null)return;
         android.net.Uri uri=data.getData();String who=me,sourceRoom=room;Dialog original=composer;
@@ -1133,24 +1200,32 @@ public class MainActivity extends ShoppingUi {
         image.setContentDescription(t("View photo","படத்தைப் பார்"));image.setOnClickListener(v->preview(data));
         if(original){
             String owner=me;int target=Math.min(512,dp(size)*2);
-            // Keep network and image decoding out of the draw/layout path.
-            Cloud.IO.execute(()->{
+            java.io.File cached=PhotoAssets.cached(this,owner,data);
+            if(cached!=null)OriginalPhotoView.MEDIA.execute(()->decodeThumbnail(image,cached,target,owner));
+            else Cloud.IO.execute(()->{
                 try{
-                    java.io.File file=PhotoAssets.obtain(this,cloud,owner,data);
-                    OriginalPhotoView.MEDIA.execute(()->{
+                    if(!owner.equals(cloud.uid()))return;
+                    // Refresh authentication in the regular serialized API queue, then
+                    // transfer the image on a separate bounded pool so chat/sync stay responsive.
+                    String token=cloud.access();
+                    PhotoAssets.TRANSFER.execute(()->{
                         try{
-                            Bitmap thumb=PhotoAssets.decodeFile(file,target,262144);
-                            runOnUiThread(()->{
-                                if(isDestroyed()||!owner.equals(me)||image.getParent()==null){
-                                    if(thumb!=null)thumb.recycle();return;
-                                }
-                                if(thumb!=null)image.setImageBitmap(thumb);
-                            });
+                            java.io.File f=PhotoAssets.obtain(this,cloud,owner,data,token);
+                            OriginalPhotoView.MEDIA.execute(()->decodeThumbnail(image,f,target,owner));
                         }catch(Exception ignored){}
                     });
                 }catch(Exception ignored){}
             });
         }
+    }
+    void decodeThumbnail(ImageView image,java.io.File file,int target,String owner){
+        try{
+            Bitmap thumb=PhotoAssets.decodeFile(file,target,262144);
+            runOnUiThread(()->{
+                if(isDestroyed()||!owner.equals(me)||image.getParent()==null){if(thumb!=null)thumb.recycle();return;}
+                if(thumb!=null)image.setImageBitmap(thumb);
+            });
+        }catch(Exception ignored){}
     }
     Dialog composer;
     EditText noteField;

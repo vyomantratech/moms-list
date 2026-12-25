@@ -158,8 +158,11 @@ final class Hub {
         a.square(v,size);ring(v,done,total,a.GREEN);return v;
     }
     LinearLayout entry(LinearLayout parent,String title,String detail,String lock,Runnable action){
+        return entry(parent,title,detail,lock,"",action);
+    }
+    LinearLayout entry(LinearLayout parent,String title,String detail,String lock,String user,Runnable action){
         LinearLayout row=a.put(parent,a.line(false),3,false);row.setMinimumHeight(a.dp(73));
-        if(lock==null)avatar(row,title,53,false);
+        if(lock==null){if(user.isEmpty())avatar(row,title,53,false);else chat.info.avatar(row,title,53,user);}
         else{
             ImageView icon=a.put(row,new ImageView(a),0,false);a.square(icon,53);
             icon.setScaleType(ImageView.ScaleType.CENTER);icon.setBackground(a.bg(a.BANNER,28));icon.setImageDrawable(a.symbol(lock,Color.WHITE,23));
@@ -260,7 +263,7 @@ final class Hub {
             String title=display(data);JSONObject last=latest(data);
             boolean unread=last.optBoolean("unread"),group=data.optBoolean("group");
             if(filter==1&&!unread||filter==2&&!group||!(title+" "+data.optString("title")).toLowerCase(Locale.ROOT).contains(key))continue;
-            LinearLayout row=entry(results,title,last.optString("body",group?"Shared list":"Start a conversation"),null,()->chat.open(data));
+            LinearLayout row=entry(results,title,last.optString("body",group?"Shared list":"Start a conversation"),null,group?"":data.optString("user"),()->chat.open(data));
             LinearLayout end=a.put(row,a.line(true),5,false);
             a.put(end,a.label(time(last.optLong("time")),12,unread?a.GREEN:a.MUTED,unread),0,false);
             if(unread){
@@ -311,7 +314,7 @@ final class Hub {
         }
         a.put(body,a.label("On momlist",19,a.INK,true),4,false);
         for(JSONObject d:contacts(true)){
-            LinearLayout row=entry(body,display(d),"@"+d.optString("title"),null,()->chat.open(d));
+            LinearLayout row=entry(body,display(d),"@"+d.optString("title"),null,d.optString("user"),()->chat.info.contact(d));
             row.setOnLongClickListener(v->{chat.safety(d.optString("user"));return true;});
             a.put(row,a.iconButton("chat","Message "+d.optString("title"),a.GREEN,v->chat.open(d)),2,false);
         }
@@ -325,6 +328,8 @@ final class Hub {
     }
     void privacy(){
         LinearLayout box=a.card(body,14,0);
+        a.setting(box,"photo","Profile photo visibility","",null,v->chat.info.photoSettings());
+        TextView photoPrivacy=a.put(box,a.label("Your photo is private by default. Share it with accepted contacts and group members if you choose.",13,a.MUTED,false),0,false);a.pad(photoPrivacy,14,10);
         if(chat.people.handle().isEmpty()){
             a.setting(box,"profile","Choose a username","",null,v->register());return;
         }
@@ -350,7 +355,7 @@ final class Hub {
         a.put(head,a.iconButton("close","Close",a.INK,v->d.dismiss()),0,false);
         entry(p,mine(),"Private on this phone","lock",()->{d.dismiss();create(null);});
         for(JSONObject person:contacts(true)){
-            entry(p,display(person),"Shared with @"+person.optString("title"),null,()->{d.dismiss();create(person);});
+            entry(p,display(person),"Shared with @"+person.optString("title"),null,person.optString("user"),()->{d.dismiss();create(person);});
         }
         entry(p,contacts(),"Add someone","profile",()->{d.dismiss();a.screen(6);});
         entry(p,a.groups(),"Open or create a group list","groups",()->{d.dismiss();a.screen(1);});

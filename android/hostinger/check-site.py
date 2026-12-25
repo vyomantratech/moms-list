@@ -30,6 +30,8 @@ def inspect(path):
                          and expected["sha256_cert_fingerprints"][0] in e["target"].get("sha256_cert_fingerprints", [])
                          for e in entries)
                 print("Site declares the first expected signer:", ok and mime == "application/json")
+            if path == "/delete-account/":
+                print("Site offers deletion request:", b"mailto:vyomantratech@gmail.com" in data and b"Request account and data deletion" in data)
             if path == "/join/":
                 print("Site includes Android invitation button:", b"intent://join/" in data)
     except urllib.error.HTTPError as exc:
@@ -39,4 +41,4 @@ def inspect(path):
 
 
 with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-    list(pool.map(inspect, ["/", "/privacy", "/terms", "/join/", well_known]))
+    list(pool.map(inspect, ["/", "/privacy", "/terms", "/join/", "/delete-account/", well_known]))

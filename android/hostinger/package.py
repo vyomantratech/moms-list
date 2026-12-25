@@ -1,4 +1,4 @@
-"""Generate a clean two-file Hostinger directory for ONE distribution channel."""
+"""Generate a clean Hostinger directory for ONE distribution channel."""
 import argparse
 import hashlib
 import ssl
@@ -61,9 +61,11 @@ def main():
     links.write_text(json.dumps([entry], indent=2) + "\n", encoding="utf-8")
     (a.out / "join").mkdir()
     shutil.copyfile(HERE / "join" / "index.html", a.out / "join" / "index.html")
+    (a.out / "delete-account").mkdir()
+    shutil.copyfile(HERE / "delete-account" / "index.html", a.out / "delete-account" / "index.html")
     assert json.loads(links.read_text()) == [entry]
     assert sorted(str(f.relative_to(a.out).as_posix()) for f in a.out.rglob("*") if f.is_file()) == [
-        ".well-known/assetlinks.json", "join/index.html"]
+        ".well-known/assetlinks.json", "delete-account/index.html", "join/index.html"]
     print("Package", PACKAGE, "signing SHA-256", *certs)
 
 

@@ -14,6 +14,17 @@ final class Calls {
     final MainActivity a;
     private final Handler clock=new Handler(Looper.getMainLooper());
     private AudioPeer peer;
+    private CallSounds sounds;
+    private JSONObject incomingOffer;
+    private boolean focusReady;
+    private CallSounds sounds(){if(sounds==null)sounds=new CallSounds(a);return sounds;}
+    private void silence(){if(sounds!=null)sounds.stop();}
+    private void ringback(){if(a.started&&focusReady&&peer!=null&&now()<deadline&&!remoteSet&&!connected&&"Ringing".equals(label))sounds().startRingback();}
+    void suspended(){
+        silence();
+        if(incoming!=null&&incomingOffer!=null&&deadline>now())CallService.ring(a, incomingOffer,deadline-now());
+    }
+    void resumed(){ringback();}
     private LinearLayout bar;
     private Button info;
     private Dialog incoming,expanded,routes;
@@ -27,12 +38,19 @@ final class Calls {
     private long deadline,joined;
     private String callId="",name="",common="",label="";
     private final AudioManager.OnAudioFocusChangeListener focus=change->{
+        if(audio==null||peer==null)return;
+        focusReady=change==AudioManager.AUDIOFOCUS_GAIN;
         if(change==AudioManager.AUDIOFOCUS_LOSS)end(true);
-        else if(peer!=null)peer.mute(change<0||muted);
+        else if(peer!=null){
+            peer.mute(change<0||muted);
+            if(change<0&&sounds!=null)sounds.stopRingback();
+            if(focusReady)ringback();
+        }
     };
     Calls(MainActivity app){a=app;}
     boolean busy(){return peer!=null||incoming!=null||answering;}
     boolean connectingOrActive(){return peer!=null;}
+    boolean hasIncoming(){return incoming!=null;}
     void dial(JSONObject person){
         if(person==null||!person.optBoolean("accepted"))return;
         if(busy()||incoming!=null){a.tip("Another call is in progress");return;}
@@ -44,8 +62,8 @@ final class Calls {
         int seq=serial;
         checking=true;
         a.chats.run(Cloud.obj("op","ring"),r->{
-            checking=false;
             if(seq!=serial)return;
+            checking=false;
             if(!r.has("id")||(!callId.isEmpty()&&!callId.equals(r.optString("id")))){
                 if(busy())end(false);
                 if(a.tab==4&&!a.chats.thread.isEmpty())a.chats.refresh();return;
@@ -54,11 +72,14 @@ final class Calls {
                 if(r.optBoolean("incoming")&&!r.optBoolean("active")&&incoming==null&&!answering){
                     if(a.started)ring(r);else CallService.ring(a,r);
                 }else if(r.optBoolean("active")&&incoming!=null)end(false);
+                else if(incoming!=null&&a.started&&!answering&&now()<deadline){
+                    Alerts.manager(a).cancel(CallService.INCOMING);sounds().startIncoming();
+                }
             }else if(r.optBoolean("active")&&!remoteSet){
-                remoteSet=true;deadline=now()+r.optInt("seconds")*1000L;
+                remoteSet=true;if(sounds!=null)sounds.stopRingback();deadline=now()+r.optInt("seconds")*1000L;
                 peer.answer(r.optString("sdp"));label="Connecting";
             }
-        },true,()->checking=false);
+        },true,()->{if(seq==serial)checking=false;});
     }
     long now(){return SystemClock.elapsedRealtime();}
     private String callerName(JSONObject r){
@@ -70,13 +91,15 @@ final class Calls {
         a.dismissWelcome();a.notes.stop();callId=r.optString("id");
         Alerts.manager(a).cancel(CallService.INCOMING);
         name=callerName(r);
-        incoming=phone(true,r);
-        a.root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        incomingOffer=r;deadline=now()+r.optInt("seconds")*1000L;
+        incoming=phone(true,r);sounds().startIncoming();
         int seq=serial;
         clock.postDelayed(()->{if(seq==serial&&peer==null)end(false);},r.optInt("seconds")*1000L);
     }
     private void begin(JSONObject person,JSONObject ring){
-        if(!a.started||peer!=null)return;
+        if(!a.started||peer!=null||(ring==null&&incoming!=null))return;
+        silence();incomingOffer=null;
+        Alerts.manager(a).cancel(CallService.INCOMING);
         a.notes.stop();
         boolean caller=ring==null;
         String basket=a.room;
@@ -91,6 +114,7 @@ final class Calls {
             if(audio.requestAudioFocus(focus,AudioManager.STREAM_VOICE_CALL,AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){
                 a.tip("Audio is busy");end(true);return;
             }
+            focusReady=true;
             audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
             Intent service=new Intent(a,CallService.class);
             if(Build.VERSION.SDK_INT>=26)a.startForegroundService(service);else a.startService(service);
@@ -108,11 +132,12 @@ final class Calls {
                         callId=r.optString("id");common=r.optString("basket");
                         label=caller?"Ringing":"Connecting";
                         deadline=now()+r.optInt("seconds")*1000L;
+                        ringback();
                         check();
                     },false,()->{if(seq==serial)end(true);});
                 }
                 public void failed(String message){if(seq==serial){a.tip(message);end(true);}}
-                public void connected(){if(seq==serial&&!connected){connected=true;joined=now();}}
+                public void connected(){if(seq==serial&&!connected){connected=true;joined=now();if(sounds!=null)sounds.stopRingback();}}
             });
             controls();tick(seq);peer.start(a,caller?null:ring.optString("sdp"));
         }catch(RuntimeException|LinkageError e){a.tip("Unable to open the microphone on this phone.");end(true);}
@@ -138,14 +163,16 @@ final class Calls {
     }
     private void answer(JSONObject ring){
         if(answering||incoming==null)return;
-        answering=true;int seq=serial;
+        answering=true;silence();int seq=serial;
         a.microphone(()->{
             if(seq!=serial||incoming==null||!callId.equals(ring.optString("id"))){a.tip("This call has ended");return;}
-            answering=false;incoming.dismiss();incoming=null;
+            answering=false;silence();incoming.dismiss();incoming=null;
             if(a.started)begin(null,ring);else end(true);
         });
     }
-    void denied(){if(answering)answering=false;}
+    void denied(){
+        if(answering){answering=false;if(incoming!=null&&a.started&&now()<deadline)sounds().startIncoming();}
+    }
     private Dialog phone(boolean ringing,JSONObject offer){
         a.keyboard(a.getCurrentFocus());
         Dialog d=new Dialog(a,android.R.style.Theme_Material_NoActionBar);
@@ -252,6 +279,7 @@ final class Calls {
     }
     void end(boolean notify){
         serial++;clock.removeCallbacksAndMessages(null);checking=false;
+        silence();incomingOffer=null;focusReady=false;
         if(notify&&!callId.isEmpty())hangup(callId);
         callId=common=detail="";connected=remoteSet=answering=false;
         if(routes!=null){routes.dismiss();routes=null;}

@@ -74,6 +74,12 @@ abstract class ShoppingUi extends Activity {
         @Override protected void onDraw(Canvas c){c.drawTextOnPath("SHOP  TOGETHER",arc,0,0,ink);}
     }
     void palette(){
+        // Reset the complete base palette so changing Berry -> Green/Mint in
+        // place does not retain any values from the previous color scheme.
+        GREEN=0xff096451;INK=0xff16332d;SOFT=0xffdff3e9;
+        PAPER=0xfff7f8f4;GOLD=0xffffedc7;MUTED=0xff556b66;WHITE=Color.WHITE;
+        EDGE=0xffdbe4de;DANGER=0xffb13632;WASH=0xffebf3ee;
+        BANNER=0xff08644f;ACCENT=0xff0b896b;
         if(dark){
             setTheme(android.R.style.Theme_Material_NoActionBar);
             PAPER=0xff0e1919; WHITE=0xff192827; INK=0xfff1f6ef; GREEN=0xff89e3bd;
@@ -387,6 +393,7 @@ abstract class ShoppingUi extends Activity {
                     case "down":line(c,6,9,12,15,18,9);break;
                     case "check":line(c,4,12,10,18,20,6);break;
                     case "next":line(c,9,6,15,12,9,18);break;
+                    case "previous":line(c,15,6,9,12,15,18);break;
                     case "back":line(c,10,5,3,12,10,19);line(c,3,12,21,12);break;
                     case "plus":line(c,5,12,19,12);line(c,12,5,12,19);break;
                     case "undo":line(c,9,5,3,11,9,17);line(c,3,11,15,11);c.drawArc(9,11,21,23,-90,110,false,p);break;

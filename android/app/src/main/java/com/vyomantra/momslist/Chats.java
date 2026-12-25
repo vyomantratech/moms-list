@@ -12,6 +12,7 @@ import java.util.*;
 final class Chats {
     final MainActivity a;
     final People people;
+    final ChatInfo info;
     JSONObject directory=new JSONObject(),room;
     String thread="",signature="",photoTarget="";
     LinearLayout feed,composer,header;
@@ -23,7 +24,7 @@ final class Chats {
     int generation;
     void subtitle(){if(typing!=null&&room!=null)typing.setText(room.optBoolean("group")?"Shared shopping list":"@"+room.optString("title"));}
     final Runnable clearTyping=this::subtitle;
-    Chats(MainActivity app){a=app;people=new People(a,this);}
+    Chats(MainActivity app){a=app;people=new People(a,this);info=new ChatInfo(a,this);}
     String title(){return a.tr("Chats|அரட்டை|चैट|ಚಾಟ್|చాట్|ചാറ്റ്");}
     interface Result {void ok(JSONObject v);}
     void api(JSONObject p,Result callback){run(p,callback,false,()->{});}
@@ -44,6 +45,7 @@ final class Chats {
         });
     }
     void leave(){
+        info.dismiss();
         if(editor!=null&&!thread.isEmpty()&&!a.me.isEmpty())a.account.edit().putString("draft."+thread,a.value(editor)).apply();
         a.notes.detachPlayer();
         if(header!=null)a.frame.removeView(header);
@@ -116,15 +118,18 @@ final class Chats {
         header.setBackgroundColor(a.BANNER);a.pad(header,4,8);a.frame.setBackgroundColor(a.BANNER);
         a.hub.statusColor(true);a.scroll.setBackgroundColor(a.PAPER);
         a.put(header,a.iconButton("back","Back to chats",a.SNOW,b->a.screen(4)),0,false);
-        a.hub.avatar(header,name,42,false);
+        View picture=group?a.hub.avatar(header,name,42,false):info.avatar(header,name,42,d.optString("user"));
+        picture.setOnClickListener(b->info.open(d));
+        picture.setContentDescription(group?"Open group info":"Open contact info");
         LinearLayout h=a.put(header,a.line(true),10,true);
+        h.setOnClickListener(b->info.open(d));
         a.hub.single(a.put(h,a.label(name,18,a.SNOW,true),0,false));
         typing=a.hub.single(a.put(h,a.label(group?"Shared shopping list":"@"+d.optString("title"),12,0xddffffff,false),0,false));
         dial=a.put(header,a.iconButton(group?"basket":"call",group?"Open basket":"Call",a.SNOW,b->{
             if(group)a.selectRoom(d.optString("id"),name);else a.calls.dial(d);
         }),0,false);
         if(!group&&a.calls.busy())header.getChildAt(header.getChildCount()-1).setVisibility(View.GONE);
-        if(!group)a.put(header,a.iconButton("more","Contact options",a.SNOW,b->safety(d.optString("user"))),0,false);
+        a.put(header,a.iconButton("more",group?"Group info":"Contact info",a.SNOW,b->info.open(d)),0,false);
         feed=a.put(a.page,a.line(true),0,true);feed.setGravity(Gravity.BOTTOM);
         composer=a.put(a.frame,a.line(true),0,false);a.pad(composer,8,7);composer.setBackgroundColor(a.PAPER);
         quote=a.put(composer,a.label("",14,a.GREEN,false),0,false);quote.setVisibility(View.GONE);
@@ -220,7 +225,15 @@ final class Chats {
             LinearLayout line=a.put(feed,a.line(false),9,false);
             line.setGravity(mine?Gravity.END:Gravity.START);
             a.pad(line,mine?0:1,0);
-            LinearLayout bubble=a.put(line,a.line(true),0,false);a.pad(bubble,13,9);
+            if(!mine){
+                String sender=p.optString("user"),senderName=p.optString("name");
+                JSONObject contact=Cloud.obj("user",sender,"title",senderName);
+                if(!room.optBoolean("group"))contact=room;
+                final JSONObject person=contact;
+                View avatar=info.avatar(line,a.hub.display(person),32,sender);
+                avatar.setOnClickListener(b->info.contact(person));
+            }
+            LinearLayout bubble=a.put(line,a.line(true),mine?0:6,false);a.pad(bubble,13,9);
             a.ripple(bubble,a.bg(mine?a.SOFT:a.WHITE,18));
             ((LinearLayout.LayoutParams)bubble.getLayoutParams()).setMargins(mine?a.dp(30):0,0,mine?0:a.dp(30),0);
             if(!mine&&room.optBoolean("group"))a.put(bubble,a.label("@"+p.optString("name"),13,a.GREEN,true),0,false);

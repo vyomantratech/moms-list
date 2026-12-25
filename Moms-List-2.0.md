@@ -22,7 +22,7 @@ Start with both apps open. Use a disposable list called **For dinner** so no exi
 4. **Check progress.** Tick tomatoes on A. Leave milk unchecked. Both phones should show **1/2**, with tomatoes under **Bought**.
 5. **Try voice and photos.** Send a short voice note and a photo from A in chat. On B, play, pause, seek and change speed inside the conversation. Open the photo, zoom in and close it.
 6. **Shop during a call.** On A, tap the phone icon in the shared list and choose B. Answer on B, tap **Shopping list** and add bread while talking. Check that both people hear each other and see the new item. Try mute and **Minimize**, then hang up.
-7. **Test a background alert.** On B, enable **Group notifications** in Profile and allow Android notifications. Sync the shared list, then tap **Start live shopping · 1 hr** in Profile and lock the screen. Add a new product on A. Record whether B gets an alert and how long it takes. Tap the alert to check the basket, then stop the live session.
+7. **Test a background alert.** On B, enable **Group notifications** in Profile and allow Android notifications. Sync the shared list and lock the screen. Add a new product on A. Record whether B gets an alert and how long it takes. Regular background checks depend on Android and may take 15 minutes or longer. Instant closed-app alerts are deferred until Firebase setup.
 
 For a separate invite test, create a temporary group in **Contacts → Groups** and send B a new invitation. B should see a prompt before joining through the app link. Try the same link again to check one-use behaviour. See [invitation help](SHARE.md) if the browser opens.
 
@@ -38,7 +38,7 @@ The app keeps the original Android package, `com.vyomantra.momslist`, along with
 - **Chats** opens with your shopping name, the current list and its progress. The conversation list shows timestamps and unread indicators. People can shop privately without choosing a username.
 - **Lists** groups active, sent, received and locally finished lists. Add a new list with the centre **+**. Check off an item to move it to Bought. Finish the trip to archive it on this phone.
 - **Contacts** holds accepted contacts, requests, invitations, QR codes and household management. A local nickname changes how a contact appears on this phone only. Use Profile to manage discovery.
-- **Profile** shows your picture and cached shopping activity. Green and mint are the defaults. Choose Berry to try the founder’s colours and use Replay intro to see the welcome screen again.
+- **Profile** shows your picture and cached shopping activity. Green and mint are the defaults. Cycle between the available colour themes in Profile; the device controls light and dark appearance.
 
 ## What we’re building
 
@@ -63,10 +63,10 @@ The centre **+** opens **New list for…**. Choosing **My lists** keeps the new 
 
 - Target **₹0 in additional service charges** for the prototype. Keep existing Supabase authentication and avoid paid SMS login. Calls use Wi-Fi or mobile data. No paid upgrades are authorised.
 - Each participant has **15 minutes per UTC day** for internet calls. A call can use only the smaller remaining allowance of the two people. The final allowance is open for review.
-- Choose a permanent username only when you want to use chat. Use 3–24 letters, digits or underscores, starting with a letter. Long-press a contact and choose **Name on this phone** for a private nickname.
+- New Google accounts choose a permanent username during their first profile setup; existing accounts keep their usernames. Use 3–24 letters, digits or underscores, starting with a letter. Long-press a contact and choose **Name on this phone** for a private nickname.
 - Contact discovery is optional. Matching sends a hash of one selected detail and requires a verified email address or phone number. Treat that hash as sensitive. The app does not upload the full address book.
 - The app asks for microphone access when recording or calling. It saves voice messages for playback and does not record calls.
-- Calls use direct WebRTC with STUN. Restrictive networks can prevent a connection. There is no relay or Firebase push in this build. For background ringing, start a live shopping session. Regular Android background checks can take 15 minutes or longer.
+- Calls use direct WebRTC with STUN. Restrictive networks can prevent a connection. There is no relay or Firebase push in this build. While the app is open, incoming calls can ring and outgoing calls have ringback. Reliable background/closed-app call wake-ups are deferred. Regular Android background checks can take 15 minutes or longer.
 - Keep private keys and server tokens out of the APK, repository and logs. Use test data during the pilot.
 
 ## Founder artwork
@@ -113,7 +113,7 @@ The [tested app source](https://github.com/vyomantratech/moms-list/tree/a9833303
 
 - The private inbox function accepts `lists` to return membership-scoped summaries and `new_list` for a fresh shared room between accepted contacts. [Rollback tests](supabase/tests/lists.sql) check access boundaries, list counts, timestamps and note exclusion.
 - The Android client uses native Java views, WebRTC audio, ZXing QR codes and an OkHttp WebSocket. The private channel carries refresh events. The app retrieves protected content through authenticated SQL functions. The nine-second fallback is still available.
-- Stable product IDs and an optional AAC voice payload follow the original eight fields in each basket row. Use the same app generation on both phones. A 0.4.x edit can drop fields it does not recognise. Each basket accepts up to 600 entries and approximately 2.2 MB, including photos and audio. An independent copy can include those attachments.
+- Stable product IDs and an optional AAC voice payload follow the original eight fields in each basket row. Use the same app generation on both phones. A 0.4.x edit can drop fields it does not recognise. Each basket accepts up to 600 entries and approximately 2.2 MB of list metadata, legacy inline photos and audio. Original posted photos up to 10 MiB are stored separately on the device; large shared originals require the staged private Storage migration and test deployment.
 - The conversation view loads 40 messages at a time. Text, media, reports and call metadata live on Supabase. This pilot has no end-to-end encrypted chat or automatic media retention policy. Use non-sensitive data and review retention, abuse handling and storage before wider release.
 - Calling is internet only. Both participants consume the daily allowance. The server uses the smaller remaining allowance and expires unanswered offers after 30 seconds. The first pilot uses 900 seconds per UTC day in `ml_private.call_settings`. The app does not provision paid services.
 - Reports are stored for manual review. Blocking ends direct contact. It does not remove either member from an existing household.

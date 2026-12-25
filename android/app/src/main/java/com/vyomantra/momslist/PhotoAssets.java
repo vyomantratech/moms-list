@@ -16,6 +16,9 @@ final class PhotoAssets {
     static final int MAX_BYTES=10*1024*1024, INLINE_NOTE_BYTES=110000, INLINE_CHAT_BYTES=134000;
     static final String BUCKET="moms-original-photos", PREFIX="MLPHOTO1:";
     static final String PREFIX64="TUxQSE9UTzE6";
+    static final java.util.concurrent.ExecutorService TRANSFER=java.util.concurrent.Executors.newFixedThreadPool(2);
+    private static final Object[] DOWNLOAD_LOCKS=new Object[32];
+    static{for(int i=0;i<DOWNLOAD_LOCKS.length;i++)DOWNLOAD_LOCKS[i]=new Object();}
     private static final String USER="[a-zA-Z0-9_-]{1,64}";
     private static final String ID="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
     static String path(String reference){
@@ -74,26 +77,36 @@ final class PhotoAssets {
             return ref(path);
         }finally{part.delete();}
     }
-    private static HttpURLConnection connection(Cloud cloud,String path,String method)throws Exception{
+    private static HttpURLConnection connection(String token,String path,String method)throws Exception{
         if(!path.matches(USER+"/"+ID))throw new IOException("Invalid photo reference");
         HttpURLConnection h=(HttpURLConnection)new URL(Cloud.BASE+"/storage/v1/object/"+(method.equals("GET")?"authenticated/":"")+BUCKET+"/"+path).openConnection();
         h.setConnectTimeout(12000);h.setReadTimeout(40000);h.setInstanceFollowRedirects(false);
-        h.setRequestProperty("apikey",Cloud.KEY);h.setRequestProperty("Authorization","Bearer "+cloud.access());h.setRequestMethod(method);
+        h.setRequestProperty("apikey",Cloud.KEY);h.setRequestProperty("Authorization","Bearer "+token);h.setRequestMethod(method);
         return h;
     }
     static File obtain(Context c,Cloud cloud,String user,String reference)throws Exception{
+        return obtain(c,cloud,user,reference,null);
+    }
+    static File obtain(Context c,Cloud cloud,String user,String reference,String token)throws Exception{
         String path=path(reference);if(path==null)throw new IOException("Invalid photo reference");
         if(!user.equals(cloud.uid()))throw new IOException("Account changed");
         File local=file(c,user,path);if(local.isFile())return local;
-        File part=new File(local+".part");HttpURLConnection h=connection(cloud,path,"GET");
-        try{
-            if(h.getResponseCode()!=200)throw new IOException("Original photo is unavailable. Check connection and access.");
-            try(InputStream in=h.getInputStream();OutputStream out=new FileOutputStream(part)){copy(in,out,MAX_BYTES);}
-            info(part);
-            if(!user.equals(cloud.uid()))throw new IOException("Account changed");
-            if(!part.renameTo(local))throw new IOException("Could not cache the original photo");
-            return local;
-        }finally{part.delete();h.disconnect();}
+        if(token==null)token=cloud.access();
+        // A preview and thumbnail may request the same private object at once.
+        // Serialize downloads by a bounded stripe, not one retained lock per photo.
+        synchronized(DOWNLOAD_LOCKS[(user+path).hashCode()&31]){
+            if(local.isFile())return local;
+            File part=File.createTempFile("download-",".part",local.getParentFile());
+            HttpURLConnection h=connection(token,path,"GET");
+            try{
+                if(h.getResponseCode()!=200)throw new IOException("Original photo is unavailable. Check connection and access.");
+                try(InputStream in=h.getInputStream();OutputStream out=new FileOutputStream(part)){copy(in,out,MAX_BYTES);}
+                info(part);
+                if(!user.equals(cloud.uid()))throw new IOException("Account changed");
+                if(!part.renameTo(local))throw new IOException("Could not cache the original photo");
+                return local;
+            }finally{part.delete();h.disconnect();}
+        }
     }
     private static boolean same(File local,InputStream remote)throws Exception{
         MessageDigest a=MessageDigest.getInstance("SHA-256"),b=MessageDigest.getInstance("SHA-256");
@@ -113,7 +126,8 @@ final class PhotoAssets {
         if(!local.isFile())return;
         android.content.SharedPreferences uploaded=c.getSharedPreferences("photo-uploads-"+user,0);
         if(uploaded.getBoolean(path,false))return;
-        HttpURLConnection h=connection(cloud,path,"POST");int status;
+        String token=cloud.access();
+        HttpURLConnection h=connection(token,path,"POST");int status;
         try{
             h.setDoOutput(true);h.setRequestProperty("Content-Type",info(local).outMimeType);
             h.setRequestProperty("x-upsert","false");h.setFixedLengthStreamingMode(local.length());
@@ -122,7 +136,7 @@ final class PhotoAssets {
         }finally{h.disconnect();}
         if(status<200||status>=300){
             // Retrying a timed-out immutable upload is safe only if the remote bytes match exactly.
-            h=connection(cloud,path,"GET");boolean equal=false;
+            h=connection(token,path,"GET");boolean equal=false;
             try{if(h.getResponseCode()==200)try(InputStream in=h.getInputStream()){equal=same(local,in);}}finally{h.disconnect();}
             if(!equal)throw new IOException("Original photo not uploaded. Photo storage is unavailable or full; the original stays on this phone.");
         }
