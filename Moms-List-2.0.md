@@ -1,6 +1,6 @@
 # Mom’s List 2.0 · Talk while you shop
 
-**Vyomantra Technologies · Android 2.0.0-alpha04 · Build 12 · 24 December 2026**
+**Vyomantra Technologies · Android 2.0.0-alpha05 · Build 13 · 25 December 2026**
 
 Amma adds tomatoes to the family basket and leaves a voice note describing how ripe they should be. At the shop, you call her from the conversation. She adds milk while you tick off the tomatoes. Both of you can keep shopping during the call.
 
@@ -8,7 +8,7 @@ Amma adds tomatoes to the family basket and leaves a voice note describing how r
 
 ## Test the alpha
 
-[**Download the Android ZIP**](https://github.com/vyomantratech/moms-list/actions/runs/51573765320/artifacts/17762262867) · [Emulator screenshots](https://github.com/vyomantratech/moms-list/actions/runs/51573765320/artifacts/17762803252) · [Matching Hostinger files](https://github.com/vyomantratech/moms-list/actions/runs/51573765320/artifacts/17762662076) · [Build results](https://github.com/vyomantratech/moms-list/actions/runs/51573765320)
+[**Download the Android ZIP**](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17826235925) · [Emulator screenshots](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17826391957) · [Matching Hostinger files](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17826290762) · [Unsigned AAB](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17825297937) · [Build results](https://github.com/vyomantratech/moms-list/actions/runs/51727387278)
 
 Use two phones, two test accounts and the same `app-debug.apk` from the ZIP. Sign in to GitHub to download it. If a different debug certificate prevents an update, save any important lists before removing an older build. Uninstalling clears local data.
 
@@ -33,7 +33,7 @@ For a separate invite test, create a temporary group in **Contacts → Groups** 
 
 The app keeps the original Android package, `com.vyomantra.momslist`, along with email and Google sign-in, shopping profiles, welcome quotes, notes, photos and trip history. The catalogue appears only as you type. The interface supports English, Tamil, Hindi, Kannada, Telugu and Malayalam. Some labels and product names still need translation.
 
-## Alpha04 layout
+## Alpha05 layout
 
 - **Chats** opens with your shopping name, the current list and its progress. The conversation list shows timestamps and unread indicators. People can shop privately without choosing a username.
 - **Lists** groups active, sent, received and locally finished lists. Add a new list with the centre **+**. Check off an item to move it to Bought. Finish the trip to archive it on this phone.
@@ -73,7 +73,7 @@ The centre **+** opens **New list for…**. Choosing **My lists** keeps the new 
 
 | Asset | Where to put it | What to check after rebuilding |
 | --- | --- | --- |
-| Illustrated momlist logo | [branding/](branding/) as `momlist.webp`, `image(20261224-104329).webp` or `momlist.png` | Launcher, welcome screen and sign-in. The current preview still uses the basket. |
+| Illustrated momlist logo | [branding/](branding/) as `momlist.webp`, `image(20261224-104329).webp` or `momlist.png` | Launcher, welcome screen and sign-in. Alpha05 bundles the confirmed founder logo and adaptive launcher icon. |
 | Product artwork | [product-icons/](android/app/src/main/assets/product-icons/) using the exact [manifest filename](android/app/src/main/assets/product-icons/icon-manifest.csv) | Search suggestions, list previews and item rows. Missing images use the basket. |
 
 The manifest reserves 4,024 product filenames. Follow the [export instructions](android/app/src/main/assets/product-icons/README.md) for individual icons. The app logo and product icons are independent.
@@ -94,20 +94,21 @@ Group calls, video, budget tracking and paid infrastructure are deferred.
 
 | Check | Result | Scope |
 | --- | --- | --- |
-| [Android 11 emulator](https://github.com/vyomantratech/moms-list/actions/runs/51573765320) | Passed | Synthetic inbox, filters, conversations, contacts, new-list sheet, received lists, photo notes, shopping, themes and Tamil persistence |
-| Android 15 emulator | Passed | Inline voice controls, isolated private lists, quantity parsing, contact links, local WebRTC negotiation and product alerts during a live session |
+| [Android 13 emulator](https://github.com/vyomantratech/moms-list/actions/runs/51727387278) | Passed | Sign-in screens, terms, shopping and note UI, system light/dark and palette selection, local persistence and Tamil |
+| Android 16 emulator | Passed | Original photo byte/rotation/size tests, terms and profile setup, branded dialogs, info headers, sliding indicator, invitation handoff, offline notifications and local audio negotiation |
+| APK and unsigned AAB | Passed | Build 13, API 36, 16 KB native library and ZIP alignment checks |
 | [Database checks](supabase/tests/) | Passed in rollback tests | Contact consent, member access, list boundaries, replies, reactions, unread state, private media, blocking and daily call limits |
 | Live invitation domain | Unverified | The local handoff passed. The build runner received HTTP 403 from Hostinger. Check the [deployed files and signing certificate](android/hostinger/README.md) on a device. |
 | Two physical phones | Pending | Two-way audio quality, Bluetooth routing, real background delivery and cross-network syncing |
 
-The [tested app source](https://github.com/vyomantratech/moms-list/tree/a9833303ef237b937011d8dc8dfb92a2c949fa1a) and [preview artifacts](https://github.com/vyomantratech/moms-list/actions/runs/51573765320) belong together. If you use a later build, take its Hostinger package from the same run. Preserve other required certificate fingerprints.
+The [tested app source](https://github.com/vyomantratech/moms-list/tree/9ce6688d8a02d91e898c7a2037c54389f2b6eb3e) and [preview artifacts](https://github.com/vyomantratech/moms-list/actions/runs/51727387278) belong together. If you use a later build, take its Hostinger package from the same run. Preserve other required certificate fingerprints.
 
 ## Engineering handoff
 
-1. Open the [Android project](android/) with Java 17, Android SDK 35 and Gradle 8.11.1. See [Android setup](android/README.md) for sign-in callbacks.
+1. Open the [Android project](android/) with Java 17, Android SDK 36 and Gradle 8.11.1. See [Android setup](android/README.md) for sign-in callbacks.
 2. Set the publishable key through `MOMS_SUPABASE_KEY`. For a different Supabase project, update the base URL in [Cloud.java](android/app/src/main/java/com/vyomantra/momslist/Cloud.java) and the [provider check](.github/workflows/moms-debug.yml).
 3. On a fresh test project, apply the [database migrations](supabase/migrations/) in filename order. The existing Vyomantra project already has the household, family, inbox and list dashboard migrations. Do not repeat the household setup.
-4. Run `gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest` from the Android directory. Use a disposable Supabase-compatible database for the [rollback SQL checks](supabase/tests/).
+4. Run `gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:bundleRelease` from the Android directory. Use a disposable Supabase-compatible database for the [rollback SQL checks](supabase/tests/).
 
 ### Data and access
 
@@ -120,11 +121,12 @@ The [tested app source](https://github.com/vyomantratech/moms-list/tree/a9833303
 
 **Project lead** · Roobin S. · Head of Project Management, Vyomantra Technologies
 
-## Alpha05 working preview
+## Alpha05 changes & release gates
 
-This branch targets smoother interactions on Android 12 and 13 onward without intentionally excluding older Android devices.
+The main branch targets smoother interactions on Android 12 and 13 onward without intentionally excluding older Android devices.
 
 - Bottom navigation uses a persistent yellow selection indicator that moves between tabs; transitions, dialogs and progress indicators are eased and respect animation preferences.
 - New Google accounts choose their own display name, optional shopping nickname and unique username before using the app. Existing accounts and email registration are preserved.
-- Proposed original-quality list photos, group/contact information, profile-photo sharing and call ringing should be tested with two disposable accounts. Any new private database or storage setup must be verified in a separate test environment before production rollout.
+- Original-quality list photos, group/contact information, profile-photo sharing and call ringing should be tested with two disposable accounts. Any new private database or storage setup must be verified in a separate test environment before production rollout.
+- The profile hides developer diagnostic controls. Terms acceptance, account deletion request, and privacy link are included; the [Play checklist](PLAY-RELEASE-CHECKLIST.md) covers deployment and review.
 - Firebase Cloud Messaging, background call wake-ups and plan/billing changes are deferred until the team confirms the setup. No existing notification backend is replaced by this preview.

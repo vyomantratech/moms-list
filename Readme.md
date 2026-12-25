@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="branding/Moms-List-Logo.png" width="104" height="104" alt="Mom’s List basket logo">
+  <img src="branding/momlist.webp" width="104" height="104" alt="Mom’s List founder artwork">
 </p>
 
 <h1 align="center">Mom’s List</h1>
 
 <p align="center">
   <em>Never forget what Mom said.</em><br>
-  Android 6.0+ · v2.0.0-alpha04 · Vyomantra Technologies
+  Android 6.0+ · v2.0.0-alpha05 · Vyomantra Technologies
 </p>
 
 <p align="center">
@@ -18,23 +18,23 @@
 
 Mom’s List helps households plan a shop together. Keep a private list on your phone, share a new list with someone you trust, or shop from the same family basket while you talk. A photo or voice note can tell the shopper exactly which packet to pick up.
 
-## Alpha05 candidate (work in progress)
+## Alpha05 preview
 
-The Android motion-polish branch targets Android 16/API 36 and provides a fresh debug APK plus an **unsigned** AAB. The earlier alpha04 link below remains the last published preview until the new build is verified. New features include the founder's exact launcher artwork, sliding navigation, profile setup, system appearance and palette carousel, original-quality photo handling, contact/group information, in-app call tones, and account-deletion request/terms UI. Shared original photos, group management, chat avatars and account deletion need the accompanying reviewed backend setup before live use. See [release checklist](PLAY-RELEASE-CHECKLIST.md). No Firebase or billing changes are included.
+Alpha05 is on main, targets Android 16/API 36, and keeps Android 6.0+ compatibility. It adds the founder’s launcher artwork, animated navigation, branded dialogs, Google profile setup, a palette carousel with system appearance, original-quality photos, group/contact info, opt-in chat avatars, in-app call tones, and account-deletion request and terms acceptance screens. Shared original photos, group management, chat avatars and account deletion need their reviewed backend setup before live use. See [release checklist](PLAY-RELEASE-CHECKLIST.md). No Firebase or billing changes are included.
 
 ## Try Mom’s List 2.0
 
-**Android preview · v2.0.0-alpha04 · build 12 · 24 December 2026**
+**Android preview · v2.0.0-alpha05 · build 13 · 25 December 2026**
 
-[**Download the APK ZIP**](https://github.com/vyomantratech/moms-list/actions/runs/51573765320/artifacts/17762262867) · [Preview the screens](https://github.com/vyomantratech/moms-list/actions/runs/51573765320/artifacts/17762803252) · [Two-phone test guide](Moms-List-2.0.md#test-the-alpha) · [Build results](https://github.com/vyomantratech/moms-list/actions/runs/51573765320)
+[**Download the APK ZIP**](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17826235925) · [Preview the screens](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17826391957) · [Unsigned AAB](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17825297937) · [Two-phone test guide](Moms-List-2.0.md#test-the-alpha) · [Build results](https://github.com/vyomantratech/moms-list/actions/runs/51727387278)
 
-The Android 11 and 15 emulator checks passed. The team still needs to verify calls, Bluetooth, locked-screen alerts and invite links on two physical phones. Use test accounts and non-sensitive data.
+The Android 13 and 16 emulator checks, APK/AAB builds, native 16 KB alignment, and deletion-request authorization checks passed. The AAB is unsigned and requires the company’s upload-key signing. The team still needs to verify calls, Bluetooth, locked-screen alerts and invite links on two physical phones. Use test accounts and non-sensitive data.
 
 Sign in to GitHub, download the ZIP and extract `app-debug.apk`. Install the same APK on both phones. If Android reports a signing conflict, **save a copy of important lists before uninstalling**. Removing the app erases local lists and trip history.
 
 ### First shopping trip
 
-1. Sign in and tap the centre **+ → My lists**. Name the list **For dinner**. A username is optional for private shopping.
+1. Sign in, accept the terms, and complete profile setup if prompted. Tap the centre **+ → My lists**. Name the list **For dinner**. New Google accounts choose a username during setup; existing accounts can use private lists without one.
 2. Type `2 kg rice` and tap **+**. Tick the item to move it to **Bought**. The progress ring should show **1/1**.
 3. Use the pencil beside an item to record a voice note. Open **Notes & photos** to add a picture or instructions for the trip.
 4. To shop together, choose a username in **Contacts** on each phone. Send a contact request and accept it on the other phone. Tap **+**, choose that person and select **Create and share**. They’ll find the new list under **Lists → Received**.
@@ -65,6 +65,8 @@ Group invitations and list links work **once within 48 hours**. Anyone with the 
 
 Open an accepted contact in **Chats**. Play a voice note in the conversation, drag to seek or tap the speed control. To talk live, tap the phone icon. On the call screen choose **Shopping list** to open the basket or **Minimize** to keep the compact controls visible.
 
+Incoming calls ring in the open app; outgoing calls play ringback. Tap the conversation header for contact or group info. Owner member management and opt-in shared avatars require the chat-info migration.
+
 The pilot allows **15 minutes of calls per person per UTC day**. Both participants use their allowance. Calls use direct WebRTC audio and may fail on restrictive networks. Keep both apps open for the first test. [See the pilot limits and privacy notes](Moms-List-2.0.md#cost-and-privacy).
 
 ## Shopping and offline use
@@ -92,21 +94,21 @@ Your own edits are silent. To test a real update, let the shared basket sync on 
 
 ## Preview links and deployment
 
-Use the [matching Hostinger ZIP](https://github.com/vyomantratech/moms-list/actions/runs/51573765320/artifacts/17762662076) with the APK above. The build runner received HTTP 403 from the live site, so the team still needs to verify the association on a phone. Follow the [Hostinger guide](android/hostinger/README.md) before changing the site.
+Use the [matching Hostinger ZIP](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17826290762) with the APK above. The build runner received HTTP 403 from the live site, so the team still needs to verify the association on a phone. Follow the [Hostinger guide](android/hostinger/README.md) before changing the site.
 
-GitHub lists **24 March 2027** as the expiry date for these preview downloads. For a newer build, choose the APK and Hostinger files from the **same successful [Android debug run](https://github.com/vyomantratech/moms-list/actions/workflows/moms-debug.yml)**. The signing certificate can change between runs.
+GitHub lists **25 March 2027** as the expiry date for these preview downloads. For a newer build, choose the APK and Hostinger files from the **same successful [Android debug run](https://github.com/vyomantratech/moms-list/actions/workflows/moms-debug.yml)**. The signing certificate can change between runs.
 
 ## Build from source
 
 The Android app (`com.vyomantra.momslist`) uses Java 17 and native Android views. It stores local lists in `SharedPreferences` and uses Supabase for authentication and shared data in PostgreSQL.
 
-1. Open the [Android project](android/) in Android Studio. For the command line, use JDK 17, Android SDK 35 and Gradle 8.11.1.
+1. Open the [Android project](android/) in Android Studio. For the command line, use JDK 17, Android SDK 36 and Gradle 8.11.1.
 2. Set `MOMS_SUPABASE_KEY` to the project’s **publishable** key in your environment or user-level Gradle properties. Without it, the build supports only offline UI checks. Keep admin keys, OAuth secrets and signing credentials out of the app and repository.
 3. Run these commands from the repository root with Gradle on your path.
 
 ```sh
 cd android
-gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:bundleRelease
 ```
 
 Find the APK at `android/app/build/outputs/apk/debug/app-debug.apk` from the repository root.
@@ -115,7 +117,7 @@ The [test coverage table](Moms-List-2.0.md#test-coverage) describes what the emu
 
 ## Brand assets
 
-**App logo.** The linked alpha04 APK uses the basket artwork. To include the illustrated momlist logo, add `momlist.webp` or `momlist.png` to [branding](branding/). The original name `image(20261224-104329).webp` also works. Committing the file to `main` triggers a new build. Check the launcher, welcome screen and sign-in screen in that APK.
+**App logo.** The founder’s original [illustrated artwork](branding/momlist.webp) is bundled unchanged and used by the adaptive launcher icon, welcome and sign-in screens.
 
 **Product icons.** Each catalogue item has a reserved filename in the [icon manifest](android/app/src/main/assets/product-icons/icon-manifest.csv). Add the matching WebP beside the manifest. Items without artwork keep the basket placeholder.
 
