@@ -57,7 +57,7 @@ public class MainActivity extends ShoppingUi {
         pendingMic=action;requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},214);
     }
     void changed(String event,String id){
-        if(me.isEmpty())return;
+        if(me.isEmpty()||cloud.setupPending())return;
         if(event.equals("call")||event.equals("resume"))calls.check();
         if(!started)return;
         if(event.equals("basket")||event.equals("resume")){
@@ -97,9 +97,13 @@ public class MainActivity extends ShoppingUi {
     }
     @Override protected void onStart(){
         super.onStart();
-        started=visible=true;events.start();if(!chats.thread.isEmpty())chats.refresh();
-        if(!me.isEmpty())calls.check();
-        alerts.nextAlertCheck=0;alerts.restoreAlerts();timer.post(tick);if(showOnStart&&!sharing&&!calls.busy()&&pendingMic==null)showWelcome();
+        started=visible=true;
+        if(!cloud.setupPending()){
+            events.start();if(!chats.thread.isEmpty())chats.refresh();
+            if(!me.isEmpty())calls.check();
+            alerts.nextAlertCheck=0;alerts.restoreAlerts();
+        }
+        timer.post(tick);if(showOnStart&&!sharing&&!calls.busy()&&pendingMic==null)showWelcome();
         showOnStart=false;
         sharing=false;
     }
@@ -244,6 +248,7 @@ public class MainActivity extends ShoppingUi {
             registrationName=state.getString("registration","");registrationAlias=state.getString("alias","");
             viewingNotes=state.getBoolean("notes");
             basketDraft=state.getString("name","");quantityDraft=state.getString("qty","");draftUnit=state.getInt("unit");
+            setupName=state.getString("setupName","");setupAlias=state.getString("setupAlias","");setupUsername=state.getString("setupUsername","");
         }
         screen(state==null?4:state.getInt("tab"));
         if(state!=null&&tab==0&&!me.isEmpty()&&state.getBoolean("composer")&&me.equals(state.getString("owner"))&&room.equals(state.getString("room"))){
@@ -253,7 +258,10 @@ public class MainActivity extends ShoppingUi {
     }
     @Override protected void onSaveInstanceState(Bundle b){
         super.onSaveInstanceState(b);b.putString("permissionOwner",alerts.permissionOwner);b.putInt("tab",tab);b.putString("owner",me);b.putString("room",room);
-        if(me.isEmpty()){
+        if(cloud.setupPending()){
+            rememberSetup();
+            b.putString("setupName",setupName);b.putString("setupAlias",setupAlias);b.putString("setupUsername",setupUsername);
+        }else if(me.isEmpty()){
             rememberForm();b.putInt("auth",authMode);b.putString("mail",lastMail);
             b.putString("registration",registrationName);b.putString("alias",registrationAlias);
         }else{
@@ -274,6 +282,7 @@ public class MainActivity extends ShoppingUi {
     Button action(String s,int col,View.OnClickListener l){return put(page,button(s,col,l),9,false);}
     @Override public void onBackPressed(){
         if(welcome!=null){dismissWelcome();return;}
+        if(cloud.setupPending()){signOutPrompt();return;}
         if(me.isEmpty()&&authMode!=LOGIN){authPage(LOGIN);return;}
         if(!chats.thread.isEmpty()){screen(4);return;}
         if(!me.isEmpty()&&tab==1){screen(6);return;}
@@ -288,6 +297,8 @@ public class MainActivity extends ShoppingUi {
     void screen(int n){
         int previousTab=tab;
         boolean hadVisibleNavigation=nav.getVisibility()==View.VISIBLE&&nav.getChildCount()>0;
+        if(cloud.setupPending())rememberSetup();
+        setupHandleField=null;
         keyboard(getCurrentFocus());chats.leave();hub.reset();
         if(form!=null)frame.removeView(form);
         form=null;
@@ -301,6 +312,7 @@ public class MainActivity extends ShoppingUi {
         page.requestFocus();scroll.scrollTo(0,0);
         nav.setVisibility(me.isEmpty()?View.GONE:View.VISIBLE);
         if(me.isEmpty()){loginScreen();return;}
+        if(cloud.setupPending()){nav.setVisibility(View.GONE);profileSetup();return;}
         hub.navigation(n,hadVisibleNavigation&&previousTab!=n);
         if(n==0)nav.setVisibility(View.GONE);
         if(n==0){
@@ -329,7 +341,10 @@ public class MainActivity extends ShoppingUi {
                 runOnUiThread(()->{
                     busy=false;if(isDestroyed()||!me.equals(user))return;waiting(false);
                     String message=e.getClass()==java.io.IOException.class?e.getMessage():t("Connection unavailable. Try again when online.","இணையம் கிடைக்கவில்லை. மீண்டும் முயற்சிக்கவும்.");
-                    if(me.isEmpty())feedback(message,true);else tip(message);
+                    if(me.isEmpty()||cloud.setupPending()){
+                        if(cloud.setupPending())lockSetupHandle();
+                        feedback(message,true);
+                    }else tip(message);
                 });
             }
         });
@@ -338,7 +353,13 @@ public class MainActivity extends ShoppingUi {
     void signed(JSONObject result){
         if(!result.optBoolean("ok")){tip("Check your email, verify your address and sign in.");return;}
         authMode=LOGIN;lastMail=registrationName=registrationAlias="";
-        openAccount();screen(4);
+        setupName=setupAlias=setupUsername="";
+        openAccount();
+        if(cloud.setupPending()){screen(4);return;}
+        finishSignIn();
+    }
+    void finishSignIn(){
+        screen(4);
         if(prefs.contains("items")&&!prefs.getString("items","[]").equals("[]")){
             confirm("Import previous local list?","Add the items from the earlier version on this device to your personal basket?",()->{
                 selectRoom("","");undo=encode();ArrayList<Item> old=new ArrayList<>(items);
@@ -354,6 +375,64 @@ public class MainActivity extends ShoppingUi {
         if(started)events.start();
         if(prefs.contains("contactLink"))screen(6);
         pending();
+    }
+    String setupName="",setupAlias="",setupUsername="";
+    EditText setupHandleField;
+    void rememberSetup(){
+        if(setupHandleField==null)return;
+        setupName=value(fullField);setupAlias=value(aliasField);setupUsername=value(setupHandleField);
+    }
+    String usernameText(){return tr("Username|பயனர் பெயர்|यूज़रनेम|ಬಳಕೆದಾರ ಹೆಸರು|వినియోగదారు పేరు|ഉപയോക്തൃനാമം");}
+    void lockSetupHandle(){
+        String saved=cloud.setupHandle();
+        if(setupHandleField!=null&&!saved.isEmpty()){
+            setupHandleField.setText(saved);setupHandleField.setEnabled(false);
+        }
+    }
+    void profileSetup(){
+        LinearLayout top=put(page,line(false),0,false);
+        ImageView logo=put(top,new ImageView(this),0,false);square(logo,38);logo.setImageResource(R.drawable.momlist);
+        serif(put(top,label("Mom’s List",19,INK,true),8,true));
+        put(top,link(languages[lang],v->language()),2,false);
+        serif(put(page,label(tr("Set up your profile|உங்கள் சுயவிவரத்தை அமைக்கவும்|अपनी प्रोफ़ाइल सेट करें|ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ಹೊಂದಿಸಿ|మీ ప్రొఫైల్ ఏర్పాటు చేయండి|നിങ്ങളുടെ പ്രൊഫൈൽ സജ്ജമാക്കുക"),29,INK,true),30,false));
+        sub(tr("Signed in with Google. Choose how you appear on Mom’s List.|Google மூலம் உள்நுழைந்துள்ளீர்கள். உங்கள் பெயரைத் தேர்வு செய்யவும்.|Google से साइन इन किया है। Mom’s List पर अपना नाम चुनें।|Google ಮೂಲಕ ಲಾಗಿನ್ ಮಾಡಿದ್ದೀರಿ. ನಿಮ್ಮ ಹೆಸರನ್ನು ಆರಿಸಿ.|Googleతో సైన్ ఇన్ అయ్యారు. మీ పేరును ఎంచుకోండి.|Google വഴി സൈൻ ഇൻ ചെയ്തു. നിങ്ങളുടെ പേര് തിരഞ്ഞെടുക്കുക."));
+        fullField=person(page,fullText(),t("Your name","உங்கள் பெயர்"),setupName,80);
+        // Google is for authentication only; prefer deliberately entered data,
+        // rather than letting Android autofill a Google name in this step.
+        if(android.os.Build.VERSION.SDK_INT>=26)fullField.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        aliasField=person(page,aliasText(),t("Nickname","புனைப்பெயர்"),setupAlias,36);
+        fieldLabel(page,usernameText());
+        setupHandleField=put(page,input("shopper_25",setupUsername),6,false);
+        setupHandleField.setContentDescription(usernameText());
+        setupHandleField.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);limit(setupHandleField,24);
+        put(page,label(tr("Friends find you by this permanent username. Use 3–24 letters, numbers or underscores, starting with a letter.|நண்பர்கள் இந்த நிரந்தரப் பெயரில் உங்களைத் தேடலாம். ஒரு எழுத்தில் தொடங்கி 3–24 எழுத்துகள், எண்கள் அல்லது அடிக்கோடுகளைப் பயன்படுத்தவும்.|दोस्त आपको इस स्थायी यूज़रनेम से खोज सकते हैं। अक्षर से शुरू करते हुए 3–24 अक्षर, अंक या अंडरस्कोर रखें।|ಸ್ನೇಹಿತರು ಈ ಶಾಶ್ವತ ಹೆಸರಿನಿಂದ ನಿಮ್ಮನ್ನು ಹುಡುಕುತ್ತಾರೆ. ಅಕ್ಷರದಿಂದ ಪ್ರಾರಂಭಿಸಿ 3–24 ಅಕ್ಷರ, ಸಂಖ್ಯೆ ಅಥವಾ ಅಂಡರ್‌ಸ್ಕೋರ್ ಬಳಸಿ.|ఈ శాశ్వత పేరుతో స్నేహితులు మిమ్మల్ని కనుగొంటారు. అక్షరంతో మొదలై 3–24 అక్షరాలు, సంఖ్యలు లేదా అండర్‌స్కోర్ వాడండి.|ഈ സ്ഥിരനാമം ഉപയോഗിച്ച് സുഹൃത്തുക്കൾ നിങ്ങളെ കണ്ടെത്തും. അക്ഷരത്തിൽ തുടങ്ങി 3–24 അക്ഷരങ്ങൾ, അക്കങ്ങൾ അല്ലെങ്കിൽ അണ്ടർസ്കോർ ഉപയോഗിക്കുക."),13,MUTED,false),6,false);
+        authMessage=put(page,label("",14,DANGER,false),10,false);authMessage.setVisibility(View.GONE);
+        authMessage.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        primaryTitle=tr("Continue|தொடரவும்|आगे बढ़ें|ಮುಂದುವರಿಸಿ|కొనసాగించండి|തുടരുക");
+        authPrimary=put(page,button(primaryTitle,GREEN,v->{
+            if(busy)return;
+            rememberSetup();
+            if(setupName.isEmpty()){invalid(fullField,t("Enter your name","பெயரை உள்ளிடவும்"));return;}
+            String handle=ProfileSetup.normalizeHandle(setupUsername);
+            if(!ProfileSetup.validHandle(handle)){invalid(setupHandleField,"Try a name like shopper_25");return;}
+            final String full=setupName,nick=setupAlias.isEmpty()?firstName(full):setupAlias;
+            keyboard(getCurrentFocus());page.requestFocus();
+            request(()->cloud.finishSetup(full,nick,handle),r->{
+                if(r.has("existingHandle")){
+                    lockSetupHandle();
+                    feedback("Your existing username is @"+r.optString("existingHandle")+". Tap Continue to keep it.",false);
+                    return;
+                }
+                hub.remember(r);
+                account.edit().putString("display",nick).apply();
+                setupName=setupAlias=setupUsername="";setupHandleField=null;
+                finishSignIn();
+            });
+        }),14,false);
+        authPrimary.setMinHeight(dp(52));
+        doneKey(setupHandleField,()->authPrimary.performClick());
+        put(page,link(tr("Sign out|வெளியேறு|लॉग आउट|ಲಾಗ್ ಔಟ್|లాగ్ అవుట్|ലോഗ് ഔട്ട്"),v->signOutPrompt()),8,false);
+        lockSetupHandle();waiting(busy);page.requestFocus();
     }
     static final int LOGIN=0, REGISTER=1, RESET=2;
     int authMode;
@@ -542,7 +621,7 @@ public class MainActivity extends ShoppingUi {
     AlertDialog inviteDialog;
     void pending(){
         String code=InviteLinks.valid(prefs.getString("company.pending",""));
-        if(me.isEmpty()||code==null||(inviteDialog!=null&&inviteDialog.isShowing()))return;
+        if(me.isEmpty()||cloud.setupPending()||code==null||(inviteDialog!=null&&inviteDialog.isShowing()))return;
         showOnStart=false;dismissWelcome();
         String user=me;
         Runnable clear=()->{
@@ -671,8 +750,13 @@ public class MainActivity extends ShoppingUi {
     final android.os.Handler timer=new android.os.Handler(android.os.Looper.getMainLooper());
     final Runnable tick=new Runnable(){public void run(){
         if(started){
-            sync();alerts.refreshAlerts();
-            if(!me.isEmpty()){
+            if(setupHandleField!=null&&!me.isEmpty()&&!cloud.setupPending()){
+                // A save that completed during rotation belongs to this same
+                // account; reopen its normal UI rather than a stale setup form.
+                setupHandleField=null;openAccount();finishSignIn();
+            }
+            if(!cloud.setupPending()){sync();alerts.refreshAlerts();}
+            if(!me.isEmpty()&&!cloud.setupPending()){
                 if(!events.connected()&&!calls.connectingOrActive())calls.check();
                 if(!events.connected()&&tab==4&&chats.thread.isEmpty()&&!chats.people.handle().isEmpty()&&hub.query!=null)hub.refresh();
                 if(!chats.thread.isEmpty())chats.refresh();
@@ -854,7 +938,11 @@ public class MainActivity extends ShoppingUi {
         put(panel,label(cloud.prefs.getString("email",""),14,MUTED,false),16,false);
         put(panel,label(tr("Account|கணக்கு|खाता|ಖಾತೆ|ఖాతా|അക്കൗണ്ട്"),14,MUTED,true),20,false);
         setting(card(panel,8,0),"lock",tr("Change password|கடவுச்சொல்லை மாற்று|पासवर्ड बदलें|ಪಾಸ್‌ವರ್ಡ್ ಬದಲಿಸಿ|పాస్‌వర్డ్ మార్చు|പാസ്‌വേഡ് മാറ്റുക"),"",null,v->changePassword());
-        Button logout=put(panel,button(tr("Sign out|வெளியேறு|लॉग आउट|ಲಾಗ್ ಔಟ್|లాగ్ అవుట్|ലോഗ് ഔട്ട്"),Color.TRANSPARENT,v->confirm("Sign out?","Local lists stay on this phone for your next sign-in.",()->{
+        Button logout=put(panel,button(tr("Sign out|வெளியேறு|लॉग आउट|ಲಾಗ್ ಔಟ್|లాగ్ అవుట్|ലോഗ് ഔട്ട്"),Color.TRANSPARENT,v->signOutPrompt()),8,false);logout.setTextColor(DANGER);
+        centered(panel,"momlist  ·  Vyomantra Technologies",12,MUTED,false,5);
+    }
+    void signOutPrompt(){
+        confirm("Sign out?","Local lists stay on this phone for your next sign-in.",()->{
             if(busy||loading){tip("Please wait for sync to finish.");return;}
             if(calls.busy()){tip("End the call before signing out.");return;}
             events.stop();calls.end(false);chats.leave();chats.directory=new JSONObject();pendingMic=null;
@@ -862,9 +950,10 @@ public class MainActivity extends ShoppingUi {
             String token=cloud.prefs.getString("access","");
             cloud.prefs.edit().clear().apply();
             Cloud.IO.execute(()->{try{cloud.request("/auth/v1/logout?scope=local",new JSONObject(),token);}catch(Exception ignored){}});
-            authMode=LOGIN;lastMail=registrationName=registrationAlias="";openAccount();screen(0);
-        })),8,false);logout.setTextColor(DANGER);
-        centered(panel,"momlist  ·  Vyomantra Technologies",12,MUTED,false,5);
+            authMode=LOGIN;lastMail=registrationName=registrationAlias="";
+            setupName=setupAlias=setupUsername="";setupHandleField=null;
+            openAccount();screen(0);
+        });
     }
     final AlertOptions alerts=new AlertOptions(this);
     @Override public void onRequestPermissionsResult(int code,String[] p,int[] g){

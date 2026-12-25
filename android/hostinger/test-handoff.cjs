@@ -18,10 +18,10 @@ async function test(){
     for(const invalid of ['', '#broken', '#'+ticket+'extra', '#'+ticket+'%23Intent;']){
         assert.equal(render(invalid).open.href, undefined);
     }
-    const person=render('#user-roobin_demo');
-    assert.equal(person.open.href,'intent://join/user-roobin_demo#Intent;scheme=com.vyomantra.momslist;package=com.vyomantra.momslist;end');
+    const person=render('#user-shopper_demo');
+    assert.equal(person.open.href,'intent://join/user-shopper_demo#Intent;scheme=com.vyomantra.momslist;package=com.vyomantra.momslist;end');
     await person.copy.onclick();
-    assert.equal(person.copied,'https://momslist.vyomantratech.com/join/#user-roobin_demo');
+    assert.equal(person.copied,'https://momslist.vyomantratech.com/join/#user-shopper_demo');
     assert.equal(render('#user-bad%23Intent').open.href,undefined);
     const page=render('#'+ticket);
     assert.equal(page.open.href,'intent://join/'+ticket+'#Intent;scheme=com.vyomantra.momslist;package=com.vyomantra.momslist;end');

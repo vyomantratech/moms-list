@@ -16,7 +16,11 @@ final class Cloud {
     static final String CALLBACK="com.vyomantra.momslist://login/callback";
     static final ExecutorService IO=Executors.newSingleThreadExecutor();
     final SharedPreferences prefs;
-    Cloud(Context context){prefs=context.getSharedPreferences("company_account",0);}
+    private final Context context;
+    Cloud(Context context){this.context=context.getApplicationContext();prefs=context.getSharedPreferences("company_account",0);}
+    private SharedPreferences profile(String id){return context.getSharedPreferences("user."+id,0);}
+    boolean setupPending(){return !uid().isEmpty()&&profile(uid()).getBoolean("profileSetupPending",false);}
+    String setupHandle(){return profile(uid()).getString("profileSetupHandle","");}
     String uid(){return prefs.getString("uid","");}
     static JSONObject obj(Object... pairs){
         JSONObject j=new JSONObject();
@@ -78,11 +82,21 @@ final class Cloud {
         JSONObject user=data.getJSONObject("user");
         String id=user.getString("id");
         if(path.contains("refresh_token")&&!uid().equals(id))throw new IOException("Account changed");
+        SharedPreferences profile=profile(id);
+        boolean googleCallback=path.contains("pkce")&&"google".equals(prefs.getString("flow",""));
+        boolean setup=ProfileSetup.required(user,googleCallback,profile.getBoolean("profileSetupPending",false));
+        if(setup)profile.edit().putBoolean("profileSetupPending",true).apply();
+        else if(ProfileSetup.COMPLETE.equals(ProfileSetup.marker(user)))profile.edit().remove("profileSetupPending").remove("profileSetupHandle").apply();
         storeIdentity(user);
         if(!path.contains("pkce"))prefs.edit().remove("flow").apply();
         prefs.edit().putString("uid",id).putString("email",user.optString("email"))
             .putString("access",data.getString("access_token")).putString("refresh",data.getString("refresh_token"))
             .putLong("expires",System.currentTimeMillis()+1000L*data.optLong("expires_in",3600)).remove("verifier").apply();
+        // Retain the pending state across devices if possible. Local state
+        // survives an interrupted sign-in even when this optional write fails.
+        if(googleCallback&&setup&&!ProfileSetup.PENDING.equals(ProfileSetup.marker(user))){
+            try{updateUser(obj("data",obj(ProfileSetup.KEY,ProfileSetup.PENDING)));}catch(Exception ignored){}
+        }
         return true;
     }
     String access()throws Exception{
@@ -98,6 +112,22 @@ final class Cloud {
         if(!uid().equals(user.optString("id")))throw new IOException("Account changed");
         storeIdentity(user);
         return user;
+    }
+    JSONObject finishSetup(String full,String nick,String handle)throws Exception{
+        String id=uid();
+        if(id.isEmpty()||!setupPending()||!ProfileSetup.validHandle(handle))
+            throw new IOException("Choose your username and sign in first.");
+        JSONObject directory=family(obj("op","register","handle",handle));
+        String registered=directory.optString("handle","");
+        if(!ProfileSetup.validHandle(registered)||!id.equals(uid()))throw new IOException("Could not reserve your username. Please try again.");
+        // Registration is idempotent and permanent. Remember a successful
+        // reservation if the following profile metadata update is interrupted.
+        profile(id).edit().putString("profileSetupHandle",registered).apply();
+        if(!registered.equals(handle))return obj("existingHandle",registered);
+        JSONObject updated=updateUser(obj("data",obj("full_name",full,"display_name",nick,ProfileSetup.KEY,ProfileSetup.COMPLETE)));
+        if(!ProfileSetup.COMPLETE.equals(ProfileSetup.marker(updated)))throw new IOException("Please retry saving your profile.");
+        profile(id).edit().remove("profileSetupPending").remove("profileSetupHandle").apply();
+        return directory;
     }
     JSONObject family(JSONObject p)throws Exception{
         return request("/rest/v1/rpc/family",obj("p",p),access());
