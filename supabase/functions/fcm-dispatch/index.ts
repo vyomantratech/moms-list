@@ -76,31 +76,48 @@ async function rpc<T>(name: string,params: Record<string,unknown>): Promise<T> {
   if(!response.ok)throw new Error("Queue operation failed");
   return await response.json();
 }
-async function send(account: ServiceAccount,access: string,event: PushEvent,fid: string): Promise<"ok"|"invalid"|"retry"|"drop"> {
+type Outcome = "accepted"|"invalid"|"retry"|"permission"|"payload"|"expired"|"dropped";
+type Counters = Record<Outcome|"claimed"|"no_claim",number>;
+function counters(): Counters {
+  return {accepted:0,invalid:0,retry:0,permission:0,payload:0,expired:0,dropped:0,claimed:0,no_claim:0};
+}
+function outcome(status: number, unregistered: boolean): Outcome {
+  if(status>=200&&status<300)return "accepted";
+  if(status===404&&unregistered)return "invalid";
+  if(status===403)return "permission";
+  if(status===400)return "payload";
+  if(status===401||status===429||status>=500)return "retry";
+  return "dropped";
+}
+async function send(account: ServiceAccount,access: string,event: PushEvent,fid: string): Promise<Outcome> {
   const seconds=Math.floor((event.expires-Date.now())/1000);
-  if(seconds<1)return "drop";
+  if(seconds<1)return "expired";
   const data: Record<string,string>={v:"1",id:event.id,owner:event.owner,kind:event.kind,target:event.target,expires:String(event.expires)};
   if(event.kind==="basket")data.revision=String(event.revision);
   try{
     const response=await fetch("https://fcm.googleapis.com/v1/projects/"+encodeURIComponent(account.project_id)+"/messages:send",{
       method:"POST",headers:{authorization:"Bearer "+access,"content-type":"application/json"},
       body:JSON.stringify({message:{fid,data,android:{
-        priority:event.kind==="call"||event.kind==="call_end"?"HIGH":"NORMAL",
+        // All these events are user-visible alerts or call cancellations.
+        // NORMAL priority can wait until Doze exits, delaying real messages.
+        priority:"HIGH",
         ttl:Math.min(seconds,event.kind.startsWith("call")?30:600)+"s",
       }}}),signal:AbortSignal.timeout(10000),
     });
-    if(response.ok)return "ok";
+    if(response.ok)return "accepted";
     const error=await response.json().catch(()=>null);
-    if(response.status===404&&error?.error?.details?.some((v: {errorCode?:string})=>v.errorCode==="UNREGISTERED"))return "invalid";
+    const unregistered=Array.isArray(error?.error?.details)&&error.error.details.some((v: {errorCode?:string})=>v.errorCode==="UNREGISTERED");
     // Never delete registrations because of unrelated payload/project errors.
-    return response.status===429||response.status===401||response.status>=500?"retry":"drop";
+    return outcome(response.status,unregistered);
   }catch(_){return "retry";}
 }
-async function dispatch(requested: string|null, account: ServiceAccount,access: string): Promise<boolean> {
+async function dispatch(requested: string|null, account: ServiceAccount,access: string,summary: Counters): Promise<boolean> {
   const e=await rpc<PushEvent|null>("claim_fcm_event",{p_event:requested});
-  if(!e)return false;
+  if(!e){summary.no_claim++;return false;}
+  summary.claimed++;
   const targets=e.devices.slice(0,8);
   const outcomes=await Promise.all(targets.map(fid=>send(account,access,e,fid)));
+  for(const result of outcomes)summary[result]++;
   await rpc("finish_fcm_event",{p_event:e.id,p_invalid:targets.filter((_,i)=>outcomes[i]==="invalid"),p_retry:outcomes.includes("retry")});
   return true;
 }
@@ -116,9 +133,12 @@ Deno.serve(async request=>{
     const event=typeof body?.event_id==="string"&&uuid.test(body.event_id)?body.event_id:null;
     if(!event&&body?.sweep!==true)return new Response("Invalid request",{status:400});
     const account=serviceAccount(),access=await accessToken(account);
-    if(event)await dispatch(event,account,access);
-    else for(let i=0;i<8;i++)if(!await dispatch(null,account,access))break;
-    return Response.json({ok:true});
+    const summary=counters();
+    if(event)await dispatch(event,account,access,summary);
+    else for(let i=0;i<8;i++)if(!await dispatch(null,account,access,summary))break;
+    // Accepted means FCM's API accepted a send, not device delivery. The
+    // aggregate response reveals no account, event ID, FID, or content.
+    return Response.json({ok:true,...summary});
   }catch(_){
     // Never log FIDs, request headers, account identifiers or service credentials.
     return new Response("Push unavailable; ordinary sync remains available",{status:503});

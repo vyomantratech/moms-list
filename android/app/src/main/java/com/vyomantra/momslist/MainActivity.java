@@ -103,6 +103,7 @@ public class MainActivity extends ShoppingUi {
             calls.resumed();if(!me.isEmpty())calls.check();
             alerts.nextAlertCheck=0;alerts.restoreAlerts();
             PushRegistration.refresh(this,false);dispatchNotificationAction();
+            timer.postDelayed(alerts::askDefaultPermission,1900);
         }
         timer.post(tick);if(showOnStart&&!sharing&&!calls.busy()&&pendingMic==null)showWelcome();
         showOnStart=false;
@@ -228,6 +229,7 @@ public class MainActivity extends ShoppingUi {
         draft=draftPhoto="";
         me=cloud.uid();
         account=getSharedPreferences("user."+me,0);
+        if(PushEnvelope.uuid(me))AlertOptions.defaults(account);
         room=account.getString("current","");
         localId=room.isEmpty()?account.getString("localId",""):"";
         title=account.getString("title."+(room.isEmpty()?localId:room),myList());
@@ -380,7 +382,7 @@ public class MainActivity extends ShoppingUi {
     }
     void signed(JSONObject result){
         if(!result.optBoolean("ok")){tip("Check your email, verify your address and sign in.");return;}
-        authMode=LOGIN;lastMail=registrationName=registrationAlias="";
+        expandedProfileSection=0;authMode=LOGIN;lastMail=registrationName=registrationAlias="";
         setupName=setupAlias=setupUsername="";
         openAccount();
         if(!TermsAcceptance.accepted(this)||cloud.setupPending()){screen(4);return;}
@@ -397,6 +399,7 @@ public class MainActivity extends ShoppingUi {
             });
         }
         alerts.nextAlertCheck=0;alerts.restoreAlerts();alerts.refreshAlerts();PushRegistration.refresh(this,true);
+        timer.postDelayed(alerts::askDefaultPermission,1900);
         if("recover".equals(cloud.prefs.getString("flow",""))){
             cloud.prefs.edit().remove("flow").apply();changePassword();
         }
@@ -751,37 +754,47 @@ public class MainActivity extends ShoppingUi {
         account.edit().putString("current",id).remove("localId").putString("title."+id,label).apply();
         openAccount();Alerts.dismiss(this,id);screen(0);sync();
     }
+    // Keep creation and joining out of the group list; both are available from the centre +.
+    Dialog groupActions(){
+        LinearLayout panel=line(true);Dialog d=sheet(panel);
+        heavy(put(panel,label(groups(),23,INK,true),0,false));
+        if(tab!=1)menuAction(d,panel,"groups",t("View groups","குழுக்களைப் பார்"),()->screen(1),false);
+        menuAction(d,panel,"plus",tr("New group|புதிய குழு|नया समूह|ಹೊಸ ಗುಂಪು|కొత్త సమూహం|പുതിയ ഗ്രൂപ്പ്"),()->prompt("Group name",s->
+            call(Cloud.obj("action","create","title",s),r->selectRoom(r.getString("room"),s))),false);
+        menuAction(d,panel,"share",tr("Join with link|இணைப்பில் சேர்|लिंक से जुड़ें|ಲಿಂಕ್ ಮೂಲಕ ಸೇರಿ|లింక్‌తో చేరండి|ലിങ്ക് വഴി ചേരുക"),()->prompt("Paste a link",s->redeem(InviteLinks.shared(s,true))),false);
+        put(panel,link(cancelText(),v->d.dismiss()),8,false);
+        return d;
+    }
     void rooms(){
-        heading(groups());
-        action(myList(),GREEN,v->selectRoom("",""));
-        LinearLayout actions=put(page,line(false),10,false);
-        put(actions,button(tr("New group|புதிய குழு|नया समूह|ಹೊಸ ಗುಂಪು|కొత్త సమూహం|പുതിയ ഗ്രൂപ്പ്"),SOFT,v->prompt("Group name",s->
-            call(Cloud.obj("action","create","title",s),r->selectRoom(r.getString("room"),s)))),0,true);
-        put(actions,button(tr("Open link|இணைப்பைத் திற|लिंक खोलें|ಲಿಂಕ್ ತೆರೆಯಿರಿ|లింక్ తెరువు|ലിങ്ക് തുറക്കുക"),GOLD,v->prompt("Paste a link",s->redeem(InviteLinks.shared(s,true)))),6,true);
-        TextView msg=sub("Updating groups…");
-        LinearLayout list=put(page,line(true),6,false);
-        try{groupRows(list,new JSONArray(account.getString("groups","[]")));}catch(Exception ignored){}
-        if(busy){msg.setText("Showing saved groups");return;}
+        hub.shell();
+        LinearLayout top=put(hub.header,line(false),0,false);
+        heavy(put(top,label(groups(),34,SNOW,true),0,true));
+        ImageButton more=put(top,iconButton("plus","Group actions",SNOW,v->groupActions()),4,false);
+        ripple(more,bg(0x26ffffff,28));
+        TextView msg=put(hub.body,label("",14,MUTED,false),0,false);
+        LinearLayout list=put(hub.body,line(true),2,false);
+        JSONArray saved=Hub.parse(account.getString("groups","[]"));
+        groupRows(list,saved);
+        msg.setText(saved.length()==0?"No groups yet. Use + to create or join a group.":"Showing saved groups");
+        msg.setVisibility(saved.length()==0||busy||cloud.prefs.getString("access","").isEmpty()?View.VISIBLE:View.GONE);
+        if(busy||cloud.prefs.getString("access","").isEmpty())return;
         call(Cloud.obj("action","groups"),r->{
-            JSONArray a=r.getJSONArray("groups");
-            Alerts.check(this,me,a);
-            msg.setText(a.length()==0?"Start a household or join one with a link.":"Tap a group to open its list.");
-            groupRows(list,a);
+            JSONArray groups=r.getJSONArray("groups");
+            Alerts.check(this,me,groups);
+            if(tab!=1||!list.isAttachedToWindow())return;
+            groupRows(list,groups);
+            msg.setText("No groups yet. Use + to create or join a group.");
+            msg.setVisibility(groups.length()==0?View.VISIBLE:View.GONE);
         });
     }
-    void groupRows(LinearLayout list,JSONArray a){
+    void groupRows(LinearLayout list,JSONArray groups){
         list.removeAllViews();
-        for(int i=0;i<a.length();i++){
-            JSONObject r=a.optJSONObject(i);String id=r.optString("room"),label=r.optString("title");
-            boolean admin=r.optBoolean("admin"),allow=r.optBoolean("invite");
-            LinearLayout card=put(list,line(true),10,false);
-            card.setPadding(dp(12),dp(10),dp(12),dp(12));card.setBackground(bg(WHITE,20));
-            put(card,button(label,SOFT,v->selectRoom(id,label)),0,false);
-            if(admin||allow)put(card,button("Share invitation",PAPER,v->sendLink(Cloud.obj("action","invite","room",id))),6,false);
-            if(admin){
-                Switch sw=put(card,new Switch(this),6,false);sw.setText("Members can invite");sw.setChecked(allow);sw.setMinHeight(dp(46));
-                sw.setOnClickListener(v->{sw.setChecked(allow);call(Cloud.obj("action","policy","room",id,"allow",!allow),reply->screen(1));});
-            }
+        for(int i=0;i<groups.length();i++){
+            JSONObject group=groups.optJSONObject(i);if(group==null)continue;
+            String id=group.optString("room"),name=group.optString("title");
+            if(id.isEmpty())continue;
+            LinearLayout row=hub.entry(list,name,"Shared shopping list",null,()->selectRoom(id,name));
+            put(row,iconButton("more","Group info for "+name,GREEN,v->chats.info.group(Cloud.obj("id",id,"group",true,"title",name))),3,false);
         }
     }
     final android.os.Handler timer=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -956,11 +969,26 @@ public class MainActivity extends ShoppingUi {
             TextView info=put(row,label(detail,14,MUTED,false),4,false);
             info.setCompoundDrawables(null,null,symbol("next",MUTED,17),null);info.setCompoundDrawablePadding(dp(4));
         }else{
-            Switch sw=put(row,new Switch(this),4,false);sw.setChecked(on);sw.setClickable(false);sw.setFocusable(false);
-            sw.setThumbTintList(android.content.res.ColorStateList.valueOf(on?GREEN:MUTED));
-            sw.setTrackTintList(android.content.res.ColorStateList.valueOf(on?0x6651be92:EDGE));
-            row.setContentDescription(text+", "+(on?"On":"Off"));
+            Switch sw=put(row,themedSwitch(),4,false);sw.setChecked(on);sw.setClickable(false);sw.setFocusable(false);
+            sw.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            row.setContentDescription(text);
+            if(android.os.Build.VERSION.SDK_INT>=30)row.setStateDescription(on?"On":"Off");
+            row.setAccessibilityDelegate(new View.AccessibilityDelegate(){
+                @Override public void onInitializeAccessibilityNodeInfo(View v,android.view.accessibility.AccessibilityNodeInfo info){
+                    super.onInitializeAccessibilityNodeInfo(v,info);
+                    info.setClassName(Switch.class.getName());info.setCheckable(true);info.setChecked(on);
+                }
+            });
         }
+    }
+    Switch themedSwitch(){
+        Switch sw=new Switch(this);
+        sw.setShowText(false);
+        int[][] states={{android.R.attr.state_checked},{}};
+        sw.setThumbTintList(new android.content.res.ColorStateList(states,new int[]{GREEN,MUTED}));
+        sw.setTrackTintList(new android.content.res.ColorStateList(states,new int[]{SOFT,EDGE}));
+        sw.setTextColor(INK);sw.setMinHeight(dp(48));
+        return sw;
     }
     Button themePreview;
     String themeName(){return berry?t("Berry","பெர்ரி"):t("Green / Mint","பச்சை / புதினா");}
@@ -1016,22 +1044,51 @@ public class MainActivity extends ShoppingUi {
             themePreview.announceForAccessibility(themeName());
         }
     }
+    int expandedProfileSection;
+    LinearLayout profileSection(LinearLayout panel,int id,String icon,String title,String summary){
+        LinearLayout group=card(panel,10,0);
+        LinearLayout row=put(group,line(false),0,false);pad(row,14,8);
+        row.setMinimumHeight(dp(58));ripple(row,bg(Color.TRANSPARENT,14));
+        LinearLayout text=put(row,line(true),0,true);
+        withIcon(put(text,label(title,16,INK,true),0,false),icon,GREEN);
+        put(text,label(summary,12,MUTED,false),3,false);
+        boolean expanded=expandedProfileSection==id;
+        ImageView chevron=put(row,new ImageView(this),4,false);square(chevron,22);
+        chevron.setImageDrawable(symbol("next",MUTED,18));chevron.setRotation(expanded?90:0);
+        row.setContentDescription(title);
+        if(android.os.Build.VERSION.SDK_INT>=30)row.setStateDescription(expanded?"Expanded":"Collapsed");
+        row.setOnClickListener(v->{
+            expandedProfileSection=expanded?0:id;
+            int offset=scroll.getScrollY();screen(3);
+            scroll.post(()->{if(tab==3)scroll.scrollTo(0,offset);});
+        });
+        if(!expanded)return null;
+        rule(group,0);
+        LinearLayout content=put(group,line(true),0,false);
+        return content;
+    }
     void settings(){
         hub.profile();LinearLayout panel=hub.body;
         LinearLayout optionsBox=card(panel,0,0);
         setting(optionsBox,"edit",editText(),"",null,v->editProfile());
-        setting(optionsBox,"photo",t("Profile picture","சுயவிவரப் படம்"),"",null,v->photoMenu());
         setting(optionsBox,"language",tr("Language|மொழி|भाषा|ಭಾಷೆ|భాష|ഭാഷ"),languages[lang],null,v->language());
         themeCarousel(optionsBox);
-        alerts.notificationOptions(optionsBox);
-        hub.privacy();
-        put(panel,label(cloud.prefs.getString("email",""),14,MUTED,false),16,false);
-        put(panel,label(tr("Account|கணக்கு|खाता|ಖಾತೆ|ఖాతా|അക്കൗണ്ട്"),14,MUTED,true),20,false);
-        setting(card(panel,8,0),"lock",tr("Change password|கடவுச்சொல்லை மாற்று|पासवर्ड बदलें|ಪಾಸ್‌ವರ್ಡ್ ಬದಲಿಸಿ|పాస్‌వర్డ్ మార్చు|പാസ്‌വേഡ് മാറ്റുക"),"",null,v->changePassword());
-        TermsAcceptance.addLink(this,panel);
-        AccountDeletion.add(this,panel);
-        Button logout=put(panel,button(tr("Sign out|வெளியேறு|लॉग आउट|ಲಾಗ್ ಔಟ್|లాగ్ అవుట్|ലോഗ് ഔട്ട്"),Color.TRANSPARENT,v->signOutPrompt()),8,false);logout.setTextColor(DANGER);
-        centered(panel,"momlist  ·  Vyomantra Technologies",12,MUTED,false,5);
+        LinearLayout notification=profileSection(panel,1,"bell",t("Notifications","அறிவிப்புகள்"),
+            t("Group, message and call alerts","குழு, செய்தி மற்றும் அழைப்பு அறிவிப்புகள்"));
+        if(notification!=null)alerts.notificationOptions(notification);
+        LinearLayout privacy=profileSection(panel,2,"lock",t("Privacy and contacts","தனியுரிமை மற்றும் தொடர்புகள்"),
+            t("Photo visibility, discovery and blocked contacts","படம், தொடர்புத் தேடல் மற்றும் தடுக்கப்பட்ட தொடர்புகள்"));
+        if(privacy!=null)hub.privacy(privacy);
+        LinearLayout accountBox=profileSection(panel,3,"profile",tr("Account|கணக்கு|खाता|ಖಾತೆ|ఖాతా|അക്കൗണ്ട്"),
+            t("Password, terms and account management","கடவுச்சொல், விதிமுறைகள் மற்றும் கணக்கு"));
+        if(accountBox!=null){
+            TextView email=put(accountBox,label(cloud.prefs.getString("email",""),14,MUTED,false),0,false);pad(email,14,9);
+            setting(accountBox,"lock",tr("Change password|கடவுச்சொல்லை மாற்று|पासवर्ड बदलें|ಪಾಸ್‌ವರ್ಡ್ ಬದಲಿಸಿ|పాస్‌వర్డ్ మార్చు|പാസ്‌വേഡ് മാറ്റുക"),"",null,v->changePassword());
+            TermsAcceptance.addLink(this,accountBox);
+            AccountDeletion.add(this,accountBox);
+            Button logout=put(accountBox,button(tr("Sign out|வெளியேறு|लॉग आउट|ಲಾಗ್ ಔಟ್|లాగ్ అవుట్|ലോഗ് ഔട്ട്"),Color.TRANSPARENT,v->signOutPrompt()),8,false);logout.setTextColor(DANGER);
+        }
+        centered(panel,"momlist  ·  Vyomantra Technologies",12,MUTED,false,12);
     }
     void signOutPrompt(){
         confirm("Sign out?","Local lists stay on this phone for next sign-in.",()->{
@@ -1043,7 +1100,7 @@ public class MainActivity extends ShoppingUi {
             PushRegistration.remove(this,cloud,token);pendingNotificationAction=null;
             cloud.prefs.edit().clear().apply();
             Cloud.IO.execute(()->{try{cloud.request("/auth/v1/logout?scope=local",new JSONObject(),token);}catch(Exception ignored){}});
-            authMode=LOGIN;lastMail=registrationName=registrationAlias="";
+            expandedProfileSection=0;authMode=LOGIN;lastMail=registrationName=registrationAlias="";
             setupName=setupAlias=setupUsername="";setupHandleField=null;
             openAccount();screen(0);
         });
@@ -1459,6 +1516,7 @@ public class MainActivity extends ShoppingUi {
         Dialog d=sheet(p);
         menuAction(d,p,"groups",t("Switch list","பட்டியலை மாற்று"),()->screen(5),false);
         menuAction(d,p,"groups",groups(),()->screen(1),false);
+        if(!room.isEmpty())menuAction(d,p,"groups","Group info",()->chats.info.group(Cloud.obj("id",room,"group",true,"title",title)),false);
         if(!localId.isEmpty()){
             String id=localId;
             menuAction(d,p,"edit","Rename list",()->prompt("List name",newTitle->{

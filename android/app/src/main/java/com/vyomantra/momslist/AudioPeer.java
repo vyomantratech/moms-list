@@ -23,6 +23,9 @@ final class AudioPeer implements PeerConnection.Observer {
     private boolean sent,closed;
     AudioPeer(Listener cb){events=cb;}
     void start(Context context,String offer,long gatherMs){
+        start(context,offer,gatherMs,Collections.emptyList());
+    }
+    void start(Context context,String offer,long gatherMs,List<PeerConnection.IceServer> relay){
         gatherUntil=SystemClock.elapsedRealtime()+gatherMs;
         if(offer!=null&&!CallSdp.usable(offer)){
             fail("The caller did not supply a usable audio route. Ask them to try again.");return;
@@ -48,10 +51,12 @@ final class AudioPeer implements PeerConnection.Observer {
                 }).createAudioDeviceModule();
             try{factory=PeerConnectionFactory.builder().setAudioDeviceModule(device).createPeerConnectionFactory();}
             finally{device.release();}
-            List<PeerConnection.IceServer> servers=Collections.singletonList(
-                PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer());
+            List<PeerConnection.IceServer> servers=new ArrayList<>();
+            servers.add(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer());
+            servers.addAll(relay); // Direct ICE remains eligible; relay is only another route.
             PeerConnection.RTCConfiguration config=new PeerConnection.RTCConfiguration(servers);
             config.sdpSemantics=PeerConnection.SdpSemantics.UNIFIED_PLAN;
+            config.iceTransportsType=PeerConnection.IceTransportsType.ALL;
             config.continualGatheringPolicy=PeerConnection.ContinualGatheringPolicy.GATHER_ONCE;
             peer=factory.createPeerConnection(config,this);
             if(peer==null)throw new IllegalStateException();
@@ -111,11 +116,13 @@ final class AudioPeer implements PeerConnection.Observer {
         if(s==PeerConnection.IceGatheringState.COMPLETE)main.post(()->{gatherComplete=true;send(false);});
     }
     public void onIceConnectionChange(PeerConnection.IceConnectionState s){
+        android.util.Log.i("MLAudio","ICE state "+s);
         // ICE alone is not sufficient: DTLS must also connect before showing call time.
         if(s==PeerConnection.IceConnectionState.FAILED)
             fail("Audio route failed. Try the same Wi-Fi or a different network; some networks need a relay.");
     }
     @Override public void onConnectionChange(PeerConnection.PeerConnectionState state){
+        android.util.Log.i("MLAudio","Peer connection state "+state);
         main.post(()->{
             if(closed||failed)return;
             switch(state){

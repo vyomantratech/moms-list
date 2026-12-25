@@ -321,8 +321,7 @@ final class Hub {
         }
         if(contacts(true).isEmpty())a.put(body,a.label(joined?"Add friends by username, QR or verified contact.":"Pick a username to start chatting. You can shop without one.",15,a.MUTED,false),10,false);
     }
-    void privacy(){
-        LinearLayout box=a.card(body,14,0);
+    void privacy(LinearLayout box){
         a.setting(box,"photo","Profile photo visibility","",null,v->chat.info.photoSettings());
         TextView photoPrivacy=a.put(box,a.label("Your photo is private by default. Share it with accepted contacts and group members if you choose.",13,a.MUTED,false),0,false);a.pad(photoPrivacy,14,10);
         if(chat.people.handle().isEmpty()){
@@ -353,7 +352,7 @@ final class Hub {
             entry(p,display(person),"Shared with @"+person.optString("title"),null,person.optString("user"),()->{d.dismiss();create(person);});
         }
         entry(p,contacts(),"Add someone","profile",()->{d.dismiss();a.screen(6);});
-        entry(p,a.groups(),"Open or create a group list","groups",()->{d.dismiss();a.screen(1);});
+        entry(p,a.groups(),"View, create or join a group","groups",()->{d.dismiss();a.groupActions();});
     }
     void create(JSONObject person){
         LinearLayout p=a.line(true);Dialog d=a.sheet(p);
@@ -493,8 +492,8 @@ final class Hub {
     void profile(){
         shell();String name=a.fullName().isEmpty()?a.author():a.fullName();
         LinearLayout center=a.put(header,a.line(false),0,false);center.setGravity(Gravity.CENTER);
-        View picture=avatar(center,name,88,true);picture.setContentDescription("Profile picture");picture.setOnClickListener(v->a.photoMenu());
-        a.heavy(a.centered(header,name,31,a.SNOW,true,10));
+        View picture=avatar(center,name,72,true);picture.setContentDescription("Profile picture");picture.setOnClickListener(v->a.photoMenu());
+        a.heavy(a.centered(header,name,26,a.SNOW,true,10));
         String handle=chat.people.handle();a.centered(header,handle.isEmpty()?a.cloud.prefs.getString("email",""):"@"+handle,15,a.SNOW,false,2);
         ArrayList<ListInfo> all=summaries();int bought=0;for(ListInfo x:all)bought+=x.done;
         stats(header,new int[]{contacts(true).size(),all.size(),bought},new String[]{contacts(),lists(),bought()},false);

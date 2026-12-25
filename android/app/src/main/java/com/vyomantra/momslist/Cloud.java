@@ -44,9 +44,12 @@ final class Cloud {
         return BASE+"/auth/v1/authorize?provider=google&redirect_to="+Uri.encode(CALLBACK)+"&code_challenge_method=s256&code_challenge="+challenge;
     }
     JSONObject request(String path,JSONObject body,String token)throws Exception{
+        return request(path,body,token,10000,14000);
+    }
+    JSONObject request(String path,JSONObject body,String token,int connectMs,int readMs)throws Exception{
         if(KEY.isEmpty())throw new IOException("Company connection is not configured in this build.");
         HttpURLConnection h=(HttpURLConnection)new URL(BASE+path).openConnection();
-        h.setConnectTimeout(10000);h.setReadTimeout(14000);h.setInstanceFollowRedirects(false);
+        h.setConnectTimeout(connectMs);h.setReadTimeout(readMs);h.setInstanceFollowRedirects(false);
         h.setRequestProperty("apikey",KEY);h.setRequestProperty("Content-Type","application/json");
         if(token!=null)h.setRequestProperty("Authorization","Bearer "+token);
         h.setRequestMethod(path.equals("/auth/v1/user")?"PUT":"POST");h.setDoOutput(true);

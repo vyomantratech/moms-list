@@ -20,7 +20,7 @@ final class VoiceNotes {
     private File file;
     private Dialog dialog;
     private long start;
-    private boolean locked;
+    private boolean locked,prepared,completed;
     private final Handler ticks=new Handler(Looper.getMainLooper());
     VoiceNotes(MainActivity owner){a=owner;}
     static final class Meter extends View {
@@ -37,8 +37,8 @@ final class VoiceNotes {
         }
     }
     void stop(){
-        ticks.removeCallbacksAndMessages(null);playId++;requested="";
-        if(active!=null){active.paint(false);active.seek.setProgress(0);active.clock.setText("Voice note");active.speed.setText("1×");active.speed.setEnabled(false);active=null;}
+        ticks.removeCallbacksAndMessages(null);playId++;requested="";prepared=completed=false;
+        if(active!=null){active.paint(false);active.seek.setProgress(0);active.seek.setEnabled(false);active.clock.setText("Voice note");active.speed.setText("1×");active.speed.setEnabled(false);active=null;}
         if(recorder!=null){
             try{recorder.stop();}catch(Exception ignored){}
             recorder.release();recorder=null;
@@ -119,9 +119,52 @@ final class VoiceNotes {
         stop();if(note!=null)send.send(note);
     }
     interface Load {void request(Send done);}
+    /** An elapsed-time timeline, not a fabricated amplitude waveform. */
+    static final class Timeline extends SeekBar {
+        private final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int played,unplayed;
+        Timeline(MainActivity a){
+            super(a);played=a.GREEN;unplayed=0x44000000|(a.GREEN&0xffffff);
+            android.content.res.ColorStateList clear=android.content.res.ColorStateList.valueOf(Color.TRANSPARENT);
+            setProgressTintList(clear);setProgressBackgroundTintList(clear);
+            setSecondaryProgressTintList(clear);
+        }
+        @Override protected synchronized void onDraw(Canvas canvas){
+            float left=getPaddingLeft(),right=getWidth()-getPaddingRight(),width=right-left;
+            int n=24;float unit=width/n,gap=Math.min(unit*.32f,4*getResources().getDisplayMetrics().density);
+            float height=6*getResources().getDisplayMetrics().density,top=getHeight()/2f-height/2f;
+            float progress=(getMax()==0?0f:(float)getProgress()/getMax())*width;
+            boolean rtl=getLayoutDirection()==View.LAYOUT_DIRECTION_RTL;
+            if(width>0)for(int i=0;i<n;i++){
+                float start=i*unit+gap/2,end=(i+1)*unit-gap/2;
+                float l=rtl?right-end:left+start,r=rtl?right-start:left+end;
+                ink.setColor(unplayed);canvas.drawRoundRect(l,top,r,top+height,height/2,height/2,ink);
+                float amount=Math.max(0,Math.min(end-start,progress-start));
+                if(amount>0){
+                    ink.setColor(played);
+                    canvas.drawRoundRect(rtl?r-amount:l,top,rtl?r:l+amount,top+height,height/2,height/2,ink);
+                }
+            }
+            super.onDraw(canvas); // Keep the native thumb, seek gestures and accessibility.
+        }
+    }
     private Row active;
     private String requested="";
     private int playId;
+    private final Runnable playbackTick=new Runnable(){
+        public void run(){
+            if(player==null||active==null||!prepared)return;
+            if(!a.started||!active.button.isAttachedToWindow()){detachPlayer();return;}
+            try{
+                active.update();
+                if(player!=null&&player.isPlaying())ticks.postDelayed(this,a.motion()?120L:240L);
+            }catch(RuntimeException e){stop();a.tip("Playback failed");}
+        }
+    };
+    private void refreshPlayback(){
+        ticks.removeCallbacks(playbackTick);
+        playbackTick.run();
+    }
     private final class Row {
         String id;
         ImageButton button;
@@ -129,17 +172,28 @@ final class VoiceNotes {
         TextView clock;
         Button speed;
         float rate=1;
+        boolean scrubbing,painted,playingIcon;
         Row(String key){id=key;}
         void paint(boolean playing){
+            if(painted&&playingIcon==playing)return;
+            painted=true;playingIcon=playing;
             button.setImageDrawable(a.symbol(playing?"pause":"play",a.GREEN,28));
             button.setContentDescription(playing?"Pause voice note":"Play voice note");
         }
         void update(){
-            if(player==null||active!=this)return;
-            int n=player.getCurrentPosition(),duration=player.getDuration();
-            seek.setMax(Math.max(duration,1));seek.setProgress(n);
-            clock.setText(format(n)+" / "+format(duration));paint(player.isPlaying());
-            speed.setText(rate==1?"1×":rate==2?"2×":"1.5×");speed.setEnabled(true);
+            if(player==null||active!=this||!prepared)return;
+            int duration=player.getDuration(),n=completed?duration:player.getCurrentPosition();
+            n=Math.max(0,Math.min(n,duration));
+            seek.setMax(Math.max(duration,1));seek.setEnabled(true);
+            if(!scrubbing){seek.setProgress(n);showTime(n,duration);}
+            paint(player.isPlaying());
+            String speedText=rate==1?"1×":rate==2?"2×":"1.5×";
+            if(!speedText.contentEquals(speed.getText()))speed.setText(speedText);
+            speed.setEnabled(true);
+        }
+        void showTime(int n,int duration){
+            String caption=format(n)+" / "+format(duration);
+            if(!caption.contentEquals(clock.getText()))clock.setText(caption);
         }
     }
     String format(int ms){return String.format(Locale.ROOT,"%d:%02d",ms/60000,ms/1000%60);}
@@ -155,7 +209,13 @@ final class VoiceNotes {
         r.button=a.put(top,a.iconButton("play","Play voice note",a.GREEN,b->{
             if(a.calls.busy()||recorder!=null){a.tip("Finish the call or recording first.");return;}
             if(active==r&&player!=null){
-                if(player.isPlaying())player.pause();else player.start();r.update();return;
+                if(!prepared)return;
+                try{
+                    if(player.isPlaying())player.pause();
+                    else{if(completed){completed=false;player.seekTo(0);}player.start();}
+                    refreshPlayback();
+                }catch(RuntimeException e){stop();a.tip("Playback failed");}
+                return;
             }
             if(id.equals(requested))return;
             if(id.equals("item")&&player==null){playId++;}else stop();
@@ -170,28 +230,35 @@ final class VoiceNotes {
             });
         }),0,false);
         r.paint(false);
-        r.seek=a.put(top,new SeekBar(a),0,true);
-        r.seek.setContentDescription("Voice position");r.seek.setMinimumHeight(a.dp(44));
+        r.seek=a.put(top,new Timeline(a),0,true);
+        r.seek.setContentDescription("Voice position");r.seek.setMinimumHeight(a.dp(44));r.seek.setEnabled(false);
         r.seek.setThumbTintList(android.content.res.ColorStateList.valueOf(a.GREEN));
-        r.seek.setProgressTintList(android.content.res.ColorStateList.valueOf(a.GREEN));
         r.seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar bar,int n,boolean user){if(user&&active==r&&player!=null)player.seekTo(n);}
-            public void onStartTrackingTouch(SeekBar b){}
-            public void onStopTrackingTouch(SeekBar b){}
+            public void onProgressChanged(SeekBar bar,int n,boolean user){
+                if(user&&active==r&&player!=null&&prepared){
+                    try{completed=false;player.seekTo(n);r.showTime(n,player.getDuration());}
+                    catch(RuntimeException e){stop();a.tip("Playback failed");}
+                }
+            }
+            public void onStartTrackingTouch(SeekBar b){r.scrubbing=true;}
+            public void onStopTrackingTouch(SeekBar b){r.scrubbing=false;}
         });
         LinearLayout bottom=a.put(box,a.line(false),0,false);
         r.clock=a.put(bottom,a.label("Voice note",13,a.INK,true),8,true);
         r.speed=a.put(bottom,a.link("1×",b->{
-            if(player==null||active!=r)return;
+            if(player==null||active!=r||!prepared)return;
             try{
                 boolean playing=player.isPlaying();float rate=r.rate==1?1.5f:r.rate==1.5f?2f:1f;
                 player.setPlaybackParams(player.getPlaybackParams().setSpeed(rate));
                 if(!playing)player.pause();
-                r.rate=rate;r.update();
+                r.rate=rate;refreshPlayback();
             }catch(Exception ex){a.tip("Playback speed unavailable");}
         }),3,false);
         r.speed.setEnabled(false);r.speed.setMinHeight(a.dp(36));r.speed.setMinimumHeight(a.dp(36));
-        if(active!=null&&active.id.equals(id)&&player!=null){r.rate=active.rate;active=r;r.update();}
+        if(active!=null&&active.id.equals(id)&&player!=null){
+            r.rate=active.rate;active=r;
+            if(prepared)r.update();else r.clock.setText("Loading…");
+        }
         return r.button;
     }
     void startPlayer(Row row,String data){
@@ -199,14 +266,20 @@ final class VoiceNotes {
             if(data.length()>180000)throw new IOException();
             file=File.createTempFile("play-",".m4a",a.getCacheDir());
             try(FileOutputStream out=new FileOutputStream(file)){out.write(Base64.decode(data,Base64.DEFAULT));}
-            player=new MediaPlayer();player.setDataSource(file.getPath());player.prepare();
-            active=row;
-            player.setOnCompletionListener(v->{if(v==player){v.seekTo(0);if(active!=null)active.paint(false);}});
+            player=new MediaPlayer();player.setDataSource(file.getPath());
+            active=row;prepared=completed=false;
+            player.setOnPreparedListener(v->{
+                if(v!=player)return;
+                if(active==null||!active.button.isAttachedToWindow()||!a.started||a.calls.busy()){stop();return;}
+                try{prepared=true;v.start();refreshPlayback();}
+                catch(RuntimeException e){stop();a.tip("Playback failed");}
+            });
+            player.setOnSeekCompleteListener(v->{if(v==player&&prepared&&!completed)refreshPlayback();});
+            player.setOnCompletionListener(v->{
+                if(v==player){completed=true;ticks.removeCallbacks(playbackTick);if(active!=null)active.update();}
+            });
             player.setOnErrorListener((v,w,x)->{if(v==player){stop();a.tip("Playback failed");}return true;});
-            player.start();
-            ticks.post(new Runnable(){public void run(){
-                if(player!=null&&active!=null){active.update();ticks.postDelayed(this,220);}
-            }});
+            player.prepareAsync();
         }catch(Exception e){stop();row.clock.setText("Tap to retry");a.tip("Couldn't play this note.");}
     }
     void play(String data){

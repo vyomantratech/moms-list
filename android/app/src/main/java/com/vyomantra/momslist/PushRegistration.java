@@ -47,11 +47,22 @@ final class PushRegistration {
     }
     static synchronized void attach(MainActivity a){foreground=new WeakReference<>(a);}
     static synchronized void detach(MainActivity a){if(foreground.get()==a)foreground.clear();}
+    static boolean visiblyForeground(Context c,MainActivity a,String owner){
+        if(a==null||!a.started||!a.me.equals(owner)||a.isDestroyed()||!a.hasWindowFocus())return false;
+        return deviceAwake(c);
+    }
+    static boolean deviceAwake(Context c){
+        try{
+            android.os.PowerManager pm=(android.os.PowerManager)c.getSystemService(Context.POWER_SERVICE);
+            android.app.KeyguardManager keyguard=(android.app.KeyguardManager)c.getSystemService(Context.KEYGUARD_SERVICE);
+            return pm!=null&&pm.isInteractive()&&keyguard!=null&&!keyguard.isKeyguardLocked();
+        }catch(RuntimeException e){return false;}
+    }
     static synchronized boolean foreground(Context c,PushEnvelope e){
         MainActivity a=foreground.get();
-        if(a==null||!a.started||!a.me.equals(e.owner)||a.isDestroyed())return false;
+        if(!visiblyForeground(c,a,e.owner))return false;
         a.runOnUiThread(()->{
-            if(!a.started||!a.me.equals(e.owner)||a.isDestroyed()){
+            if(!visiblyForeground(c,a,e.owner)){
                 PushDelivery.background(c,e);return;
             }
             if(e.kind.equals("call")||e.kind.equals("call_end"))a.calls.check();

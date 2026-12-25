@@ -6,7 +6,7 @@ Tap the original invitation in the message you received. If Android offers **Mom
 
 Older invitations open GitHub. Return to the **original message** and use Android’s **Share → Mom’s List**. Sharing this page can lose the invitation code.
 
-If Mom’s List isn’t in the share menu, copy the full original link. Open **Mom’s List → Contacts → Groups → Open link**, paste it and confirm. On older versions, **Groups** is a separate tab.
+If Mom’s List isn’t in the share menu, copy the full original link. Open **Mom’s List → + → Groups → Join with link**, paste it and confirm. On older versions, use **Groups → Open link**.
 
 Newer links open the Mom’s List website if Android doesn't open the app directly. Tap **Open Mom’s List** there.
 

@@ -30,6 +30,14 @@ jobs:
       - name: Check private FCM queue and authorization (isolated PostgreSQL)
         working-directory: .
         run: pg_virtualenv psql -XqAt -v ON_ERROR_STOP=1 -f supabase/tests/fcm_push.sql
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test offline FCM worker and optional relay admission worker
+        working-directory: .
+        run: |
+          node supabase/tests/fcm_dispatch_test.mjs
+          node supabase/staged/turn_worker_checks.mjs
       - name: Install Android 16 platform
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"

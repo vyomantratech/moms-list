@@ -8,7 +8,7 @@ Amma adds tomatoes to the family basket and leaves a voice note describing how r
 
 ## Test the alpha
 
-All three CI jobs passed for alpha06 (build 14). The artifacts below come from the same verified build, including Firebase Android configuration.
+All three CI jobs passed for the previous alpha06 revision (build 14). The artifacts below remain the latest verified links until the updated polish build completes. Firebase configuration is included.
 
 [**Download the Android ZIP**](https://github.com/vyomantratech/moms-list/actions/runs/51735360503/artifacts/17829115668) · [Emulator screenshots](https://github.com/vyomantratech/moms-list/actions/runs/51735360503/artifacts/17829392308) · [Matching website files](https://github.com/vyomantratech/moms-list/actions/runs/51735360503/artifacts/17828138258) · [Unsigned AAB](https://github.com/vyomantratech/moms-list/actions/runs/51735360503/artifacts/17828312893) · [Build results](https://github.com/vyomantratech/moms-list/actions/runs/51735360503)
 
@@ -24,9 +24,9 @@ Start with both apps open. Use a disposable list called **For dinner** so no exi
 4. **Check progress.** Tick tomatoes on A. Leave milk unchecked. Both phones should show **1/2**, with tomatoes under **Bought**.
 5. **Try voice and photos.** Send a short voice note and a photo from A in chat. On B, play, pause, seek and change speed inside the conversation. Open the photo, zoom in and close it.
 6. **Shop during a call.** On A, tap the phone icon in the shared list and choose B. Answer on B, tap **Shopping list** and add bread while talking. Check that both people hear each other and see the new item. Try mute and **Minimize**, then hang up.
-7. **Test a background alert.** On B, enable **Group notifications** in Profile and allow Android notifications. Sync the shared list and lock the screen. Add a new product on A. Record whether B gets an alert and how long it takes. Regular background checks depend on Android and may take 15 minutes or longer. Alpha06 adds optional instant push alerts, which require the company Firebase project configuration and Supabase sender setup.
+7. **Test a background alert.** On B, enable **Group notifications** in Profile and allow Android notifications. Sync the shared list and lock the screen. Add a new product on A. Record whether B gets an alert and how long it takes. Regular background checks depend on Android and may take 15 minutes or longer. The company Firebase sender is live; one targeted generic push was confirmed on a locked phone. Use two phones to verify every alert type and call ringing.
 
-For a separate invite test, create a temporary group in **+ → Groups** and send B a new invitation. B should see a prompt before joining through the app link. Try the same link again to check one-use behaviour. See [invitation help](SHARE.md) if the browser opens.
+For a separate invite test, create a temporary group in **+ → Groups → New group** and send B a new invitation. B should see a prompt before joining through the app link. Try the same link again to check one-use behaviour. See [invitation help](SHARE.md) if the browser opens.
 
 > [!WARNING]
 > **Finish trip** saves a copy on the phone that finishes the trip. It clears a shared basket for everyone after sync. Use only the disposable list for this check. Look for the saved copy in **Lists → Finished** or open the clock icon for History.
@@ -57,7 +57,7 @@ The team can use these behaviours to evaluate the preview. The [test coverage](#
 
 ## How lists and conversations fit together
 
-The centre **+** opens **New list for…**. Choosing **My lists** keeps the new list on this device. Choosing an accepted contact starts a separate shared list. A contact request alone grants no access to an existing household. To share an existing household basket, use **+ → Groups → Share invitation**.
+The centre **+** opens **New list for…**. Choosing **My lists** keeps the new list on this device. Choosing an accepted contact starts a separate shared list. A contact request alone grants no access to an existing household. To share an existing household basket, use **Group info → Share invitation**.
 
 **To buy** includes active private and shared lists. **Sent** and **Received** are filters on shared lists, so adding all four counters will double-count some lists. **Finished** shows trips archived on this phone. A one-use copy link adds items to the recipient’s personal basket without joining them to the original group.
 
@@ -68,7 +68,7 @@ The centre **+** opens **New list for…**. Choosing **My lists** keeps the new 
 - New Google accounts choose a permanent username during their first profile setup; existing accounts keep their usernames. Use 3–24 letters, digits or underscores, starting with a letter. Long-press a contact and choose **Name on this phone** for a private nickname.
 - Contact discovery is optional. Matching sends a hash of one selected detail and requires a verified email address or phone number. Treat that hash as sensitive. The app does not upload the full address book.
 - The app asks for microphone access when recording or calling. It saves voice messages for playback and does not record calls.
-- Calls use direct WebRTC with STUN. Restrictive networks can prevent a connection. There is no TURN relay. Alpha06 includes optional FCM push, subject to [FCM setup](android/FCM_SETUP.md). While the app is open, incoming calls can ring and outgoing calls have a short repeating ringback cadence. The audio timer begins only on connected media; see [calling tests](android/CALLING_TEST.md). Online locked-screen/closed-app calls are a required physical-phone test once push is configured. It cannot guarantee delivery when force-stopped, offline or permissions are denied. Regular Android background checks can take 15 minutes or longer.
+- Calls use direct WebRTC with STUN. Restrictive networks can prevent a connection. A TURN relay may still be needed on restrictive networks. Alpha06 includes optional FCM push, subject to [FCM setup](android/FCM_SETUP.md). While the app is open, incoming calls can ring and outgoing calls have a short repeating ringback cadence. The audio timer begins only on connected media; see [calling tests](android/CALLING_TEST.md). Online locked-screen/closed-app calls are a required physical-phone test once push is configured. It cannot guarantee delivery when force-stopped, offline or permissions are denied. Regular Android background checks can take 15 minutes or longer.
 - Keep private keys and server tokens out of the APK, repository and logs. Use test data during the pilot.
 
 ## Founder artwork
@@ -100,7 +100,8 @@ Group calls, video, budget tracking and paid infrastructure are deferred.
 | Android 16 emulator | Passed | Original photo byte/rotation/size tests, terms and profile setup, branded dialogs, info headers, sliding indicator, invitation handoff, offline notifications, one-shot push actions, no persistent Undo, and separate networked candidate-bearing WebRTC offer/answer |
 | APK and unsigned AAB | Passed | Build 14, API 36, Firebase client configuration verified, 16 KB native library and ZIP alignment checks |
 | [Database checks](supabase/tests/) | Passed in rollback tests | Contact consent, member access, list boundaries, replies, reactions, unread state, private media, blocking and daily call limits; staged private FCM queue and authorization |
-| Live invitation domain | Unverified | The local handoff passed. The build runner received HTTP 403 from the live website. Check the [deployed files and signing certificate](android/hostinger/README.md) on a device. |
+| Live invitation domain | Passed for prior APK | Team deployed the matching web bundle, HTTP 200 returned for association, join and delete-account, and user confirmed invite links work. New debug builds may have a different signer. |
+| FCM live sender | Passed targeted test | Private queue, service credential, webhook HTTP 200 and one locked-screen message alert verified 25 December. Genuine call alerts remain to be tested. |
 | Two physical phones | Pending | Two-way audio quality, Bluetooth routing, real background delivery and cross-network syncing |
 
 The [tested app source](https://github.com/vyomantratech/moms-list/tree/73578fd1fb988c6d669ac7d76e778735ad75cc51) and [preview artifacts](https://github.com/vyomantratech/moms-list/actions/runs/51735360503) belong together. If you use a later build, take its website package from the same run. Preserve other required certificate fingerprints.
@@ -131,4 +132,4 @@ The main branch targets smoother interactions on Android 12 and 13 onward withou
 - New Google accounts choose their own display name, optional shopping nickname and unique username before using the app. Existing accounts and email registration are preserved.
 - Original-quality list photos, group/contact information, profile-photo sharing and call ringing should be tested with two disposable accounts. Any new private database or storage setup must be verified in a separate test environment before production rollout.
 - The profile hides developer diagnostic controls. Terms acceptance, account deletion request, and privacy link are included; the [Play checklist](PLAY-RELEASE-CHECKLIST.md) covers deployment and review.
-- Firebase Cloud Messaging support and a private push worker are included. The company Firebase client JSON is verified in CI; the team must configure server-only FCM credentials and review the staged SQL/webhook before activating it, then test screen-off incoming calls. No plan or billing changes have been made. No existing notification backend is replaced by this preview. [FCM setup](android/FCM_SETUP.md)
+- Firebase Cloud Messaging support and a private push worker are included. The company Firebase client JSON is verified in CI; the private queue, server-only credentials, sender and webhook are live. A locked-screen test message arrived. Test screen-off calls with both phones registered. No plan or billing changes have been made. No existing notification backend is replaced by this preview. [FCM setup](android/FCM_SETUP.md)

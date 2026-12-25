@@ -7,6 +7,8 @@ import android.os.*;
 import android.service.notification.StatusBarNotification;
 import android.view.View;
 import android.widget.TextView;
+import android.widget.LinearLayout;
+import android.widget.Button;
 import org.json.*;
 import java.util.ArrayList;
 
@@ -88,6 +90,11 @@ public final class AlertChecks extends Instrumentation {
         for(StatusBarNotification s:Alerts.manager(target).getActiveNotifications())if(s.getId()==LiveTrip.ID)return s;
         return null;
     }
+    void openNotificationSettings(){
+        runOnMainSync(()->{if(app.tab!=3)app.screen(3);});
+        if(app.expandedProfileSection!=1)click("Notifications");
+        expect(app.expandedProfileSection==1,"Notifications settings opened via visible section");
+    }
     void exerciseProductAdditions()throws Exception{
         JSONObject data;
         try(java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(target.openFileInput("household.json"),"UTF-8"))){
@@ -96,6 +103,7 @@ public final class AlertChecks extends Instrumentation {
         String id=data.getString("room");
         JSONObject initial=data.getJSONObject("initial"),milk=data.getJSONObject("milk"),unchanged=data.getJSONObject("unchanged");
         JSONArray later=data.getJSONObject("later").getJSONArray("groups");
+        openNotificationSettings();
         click("Group notifications");
         runOnMainSync(()->{
             try{app.applyRedemption(data.getJSONObject("joined"));}
@@ -288,6 +296,49 @@ public final class AlertChecks extends Instrumentation {
         });
         waitForIdleSync();
     }
+    void groupNavigationScreens(){
+        String saved=app.account.getString("groups",null);
+        JSONObject fixture=Cloud.obj("room",HOME,"title","Family","admin",true,"invite",true);
+        try{
+            app.account.edit().putString("groups",new JSONArray().put(fixture).toString()).apply();
+            app.screen(1);
+            ArrayList<View> views=new ArrayList<>();
+            for(String label:new String[]{"Share invitation","Members can invite","New group","Join with link","My list"}){
+                views.clear();app.page.findViewsWithText(views,label,View.FIND_VIEWS_WITH_TEXT);
+                expect(views.isEmpty(),"Group index does not expose inline "+label);
+            }
+            views.clear();app.page.findViewsWithText(views,"Family",View.FIND_VIEWS_WITH_TEXT);
+            expect(!views.isEmpty(),"Group index lists a saved group");
+            views.clear();app.page.findViewsWithText(views,"Group info for Family",View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+            View info=null;
+            for(View v:views)if("Group info for Family".equals(String.valueOf(v.getContentDescription())))info=v;
+            expect(info!=null&&info.performClick()&&app.chats.info.shown.isShowing(),"Group index opens per-group information");
+            Dialog details=app.chats.info.shown;
+            views.clear();details.getWindow().getDecorView().findViewsWithText(views,"Who can invite?",View.FIND_VIEWS_WITH_TEXT);
+            expect(views.isEmpty(),"Cached ownership alone does not expose invite-policy changes");
+            app.chats.info.dismiss();
+            Dialog actions=app.groupActions();
+            views.clear();actions.getWindow().getDecorView().findViewsWithText(views,"New group",View.FIND_VIEWS_WITH_TEXT);
+            expect(!views.isEmpty(),"Group actions sheet reaches creation");
+            views.clear();actions.getWindow().getDecorView().findViewsWithText(views,"Join with link",View.FIND_VIEWS_WITH_TEXT);
+            expect(!views.isEmpty(),"Group actions sheet reaches link redemption");
+            actions.dismiss();
+            LinearLayout panel=app.line(true);Dialog online=app.sheet(panel);
+            JSONObject target=Cloud.obj("id",HOME,"group",true,"title","Family");
+            app.chats.info.renderGroup(panel,online,target,Cloud.obj("title","Family","admin",true,"invite",true,"member_invites",false,"members",new JSONArray()),true);
+            views.clear();panel.findViewsWithText(views,"Who can invite?",View.FIND_VIEWS_WITH_TEXT);
+            expect(!views.isEmpty()&&views.get(0) instanceof Button,"Verified owner sees a branded invite-policy choice inside group info");
+            views.clear();panel.findViewsWithText(views,"Share invitation",View.FIND_VIEWS_WITH_TEXT);
+            expect(!views.isEmpty(),"Group info retains sharing the live invitation");
+            app.chats.info.renderGroup(panel,online,target,Cloud.obj("title","Family","admin",false,"invite",false,"members",new JSONArray()),true);
+            views.clear();panel.findViewsWithText(views,"Who can invite?",View.FIND_VIEWS_WITH_TEXT);
+            expect(views.isEmpty(),"Ordinary members cannot see the owner-only policy choice");
+            online.dismiss();
+        }finally{
+            app.chats.info.dismiss();
+            if(saved==null)app.account.edit().remove("groups").apply();else app.account.edit().putString("groups",saved).apply();
+        }
+    }
     void familyScreens(){
         runOnMainSync(()->{
             app.dismissWelcome();
@@ -321,7 +372,9 @@ public final class AlertChecks extends Instrumentation {
             ArrayList<View> controls=new ArrayList<>();
             app.chats.info.shown.getWindow().getDecorView().findViewsWithText(controls,"Add member",View.FIND_VIEWS_WITH_TEXT);
             expect(controls.isEmpty(),"No owner management controls without server confirmation");
-            app.chats.info.dismiss();app.chats.open(peer);
+            app.chats.info.dismiss();
+            groupNavigationScreens();
+            app.chats.open(peer);
             app.chats.draw(new JSONArray().put(Cloud.obj("id",1,"kind","text","body","பால்","name","shopper","mine",false))
                 .put(Cloud.obj("id",2,"kind","voice","body","Voice note","mine",true,"seen",1)));
             expect(app.chats.feed.getChildCount()==2,"Tamil message and voice bubble render");
@@ -463,15 +516,31 @@ public final class AlertChecks extends Instrumentation {
         expect(!Alerts.permitted(target)&&!Alerts.schedule(target),"No scheduling or crash when permission is denied");
         getUiAutomation().grantRuntimePermission(target.getPackageName(),android.Manifest.permission.POST_NOTIFICATIONS);
         expect(Alerts.permitted(target),"Notification permission granted");
+        SharedPreferences defaultsFixture=target.getSharedPreferences("notification_defaults_fixture",0);
+        defaultsFixture.edit().clear().commit();AlertOptions.defaults(defaultsFixture);
+        expect(defaultsFixture.getBoolean("alerts",false)&&defaultsFixture.getBoolean(PushRegistration.COMMS,false),"New accounts default both notification preferences on");
+        defaultsFixture.edit().putBoolean("alerts",false).putBoolean(PushRegistration.COMMS,false).commit();AlertOptions.defaults(defaultsFixture);
+        expect(!defaultsFixture.getBoolean("alerts",true)&&!defaultsFixture.getBoolean(PushRegistration.COMMS,true),"Explicit notification opt-out preserved");defaultsFixture.edit().clear().commit();
         pushNotificationActions(cloud);
         invitationChecks(cloud);
         googleProfileSetup(cloud);
         brandedPopups();
         familyScreens();
         navigationMotion();
+        VoiceMotionChecks.run(this);
         verifyOfflineAudioRoute();
         waitForIdleSync();
         runOnMainSync(()->{app.dismissWelcome();app.screen(3);});
+        click("Privacy and contacts");
+        expect(app.expandedProfileSection==2,"Privacy settings opened through visible row");
+        click("Account");
+        expect(app.expandedProfileSection==3,"Account settings opened through visible row");
+        runOnMainSync(()->{
+            ArrayList<View> views=new ArrayList<>();
+            app.page.findViewsWithText(views,"Delete account",View.FIND_VIEWS_WITH_TEXT);
+            expect(!views.isEmpty(),"Account deletion stays accessible");
+        });
+        openNotificationSettings();
         click("Group notifications");
         JobScheduler scheduler=(JobScheduler)target.getSystemService(Context.JOB_SCHEDULER_SERVICE);
         JobInfo job=scheduler.getPendingJob(Alerts.JOB);
@@ -510,6 +579,7 @@ public final class AlertChecks extends Instrumentation {
         snapshot(4,2,false);waitCount(0);
         runOnMainSync(()->app.screen(3));
         snapshot(6,2,false);waitCount(1);
+        openNotificationSettings();
         click("Group notifications");waitCount(0);
         expect(scheduler.getPendingJob(Alerts.JOB)==null&&!app.account.getBoolean("alerts",true),"Disabling cancels the job and alerts");
         snapshot(7,3,false);waitCount(0);

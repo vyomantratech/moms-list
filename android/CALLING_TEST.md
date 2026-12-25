@@ -20,3 +20,7 @@ The app currently uses Google's public STUN endpoint. STUN discovers candidate a
 Official references: [WebRTC peer connections](https://webrtc.org/getting-started/peer-connections), [TURN relays](https://webrtc.org/getting-started/turn-server).
 
 For dependable calls beyond a shared Wi-Fi network, plan a company-operated TURN relay (such as coturn) on existing authorized public infrastructure or procure a relay only after approval. Open and test the necessary relay ports, use a valid TLS certificate and a firewall, and measure voice traffic/bandwidth. Provide short-lived TURN URLs, usernames and credentials through an authenticated company endpoint; the app can then add them to its WebRTC ICE server list. Never embed permanent TURN credentials in the APK, code repository or public settings, and do not use unknown public free relay credentials. This change does **not** provision TURN, add paid usage, or promise connectivity on every network. Android 36 still uses the existing foreground microphone permissions and service; the test does not require new broad permissions.
+
+## Optional managed relay (staged)
+
+The Android client can now request optional ephemeral Cloudflare TURN credentials from the company Edge Function and falls back to STUN within a bounded wait if not configured. See [staged relay activation and safeguards](../supabase/staged/README-turn.md). No provider credentials, billing changes or service activation are included. Real calls across networks still require an approved, configured relay and two-phone verification.

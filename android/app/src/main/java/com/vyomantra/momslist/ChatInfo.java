@@ -30,13 +30,15 @@ final class ChatInfo {
         Cached(Bitmap picture){this.picture=picture;expires=SystemClock.elapsedRealtime()+PHOTO_TTL;}
     }
     ChatInfo(MainActivity activity,Chats chats){a=activity;chat=chats;}
-    private void call(JSONObject request,Chats.Result success,Runnable failure){
+    private void call(JSONObject request,Chats.Result success,Runnable failure){run(request,false,success,failure);}
+    private void shopping(JSONObject request,Chats.Result success,Runnable failure){run(request,true,success,failure);}
+    private void run(JSONObject request,boolean shopping,Chats.Result success,Runnable failure){
         String owner=a.me;
-        if(owner.isEmpty()||a.cloud.prefs.getString("access","").isEmpty()){failure.run();return;}
+        if(owner.isEmpty()||!TermsAcceptance.accepted(a)||a.cloud.prefs.getString("access","").isEmpty()){failure.run();return;}
         Cloud.IO.execute(()->{
             try{
                 if(owner.isEmpty()||!owner.equals(a.cloud.uid()))return;
-                JSONObject result=a.cloud.request("/rest/v1/rpc/moms_chat_info",Cloud.obj("p",request),a.cloud.access());
+                JSONObject result=shopping?a.cloud.rpc(request):a.cloud.request("/rest/v1/rpc/moms_chat_info",Cloud.obj("p",request),a.cloud.access());
                 a.runOnUiThread(()->{if(owner.equals(a.me)&&!a.isDestroyed())success.ok(result);});
             }catch(Exception ignored){
                 a.runOnUiThread(()->{if(owner.equals(a.me)&&!a.isDestroyed())failure.run();});
@@ -197,7 +199,10 @@ final class ChatInfo {
         identity(panel,target,true,"Shared shopping list");
         a.put(panel,a.label("Loading members…",14,a.MUTED,false),12,false);
         call(Cloud.obj("op","group_info","room",room),r->{
-            if(d.isShowing())renderGroup(panel,d,target,r,true);
+            if(d.isShowing()){
+                renderGroup(panel,d,target,r,true);
+                if(r.optBoolean("admin"))loadInvitePolicy(panel,d,target,r,true);
+            }
         },()->{
             if(!d.isShowing())return;
             // Old server: invitations still work. Existing members RPC is only the accepted-contact subset.
@@ -206,6 +211,7 @@ final class ChatInfo {
                 "invite",saved!=null&&(saved.optBoolean("admin")||saved.optBoolean("invite")),
                 "members",new JSONArray());
             renderGroup(panel,d,target,fallback,false);
+            loadInvitePolicy(panel,d,target,fallback,false);
             if(a.cloud.prefs.getString("access","").isEmpty())return;
             chat.run(Cloud.obj("op","members","thread",room),r->{
                 if(!d.isShowing())return;
@@ -215,7 +221,52 @@ final class ChatInfo {
             },true,()->{});
         });
     }
-    private void renderGroup(LinearLayout panel,Dialog d,JSONObject target,JSONObject result,boolean complete){
+    // The group-info RPC's invite flag includes owner privileges. Read the existing
+    // shopping RPC to show the actual member policy and require fresh owner access.
+    private void loadInvitePolicy(LinearLayout panel,Dialog d,JSONObject target,JSONObject result,boolean complete){
+        shopping(Cloud.obj("action","groups"),r->{
+            if(!d.isShowing())return;
+            JSONArray groups=Hub.array(r,"groups");
+            String room=target.optString("id");
+            JSONObject current=null;
+            for(int i=0;i<groups.length();i++){
+                JSONObject g=groups.optJSONObject(i);
+                if(g!=null&&room.equals(g.optString("room"))){current=g;break;}
+            }
+            if(current==null){
+                // Membership may have changed since the first response.
+                renderGroup(panel,d,target,Cloud.obj("title",target.optString("title"),"members",new JSONArray()),false);
+                return;
+            }
+            try{
+                boolean owner=current.optBoolean("admin"),allow=current.optBoolean("invite");
+                result.put("admin",owner);result.put("invite",owner||allow);
+                if(owner)result.put("member_invites",allow);else result.remove("member_invites");
+            }catch(JSONException ignored){}
+            renderGroup(panel,d,target,result,complete);
+        },()->{}); // Older/no network: keep the roster and never expose an unverified policy control.
+    }
+    private void invitePolicy(LinearLayout panel,Dialog dialog,JSONObject target,JSONObject result,boolean complete){
+        if(!result.optBoolean("admin")||!result.has("member_invites"))return;
+        boolean allow=result.optBoolean("member_invites");
+        String[] choices={"Everyone in the group","Only the owner"};
+        Button policy=a.put(panel,a.button("Who can invite? · "+choices[allow?0:1],a.SOFT,v->
+            a.choices("Who can invite?",choices,allow?0:1,k->{
+                if(!dialog.isShowing()||k==(allow?0:1))return;
+                v.setEnabled(false);
+                shopping(Cloud.obj("action","policy","room",target.optString("id"),"allow",k==0),r->{
+                    if(!dialog.isShowing())return;
+                    try{result.put("member_invites",k==0);}catch(JSONException ignored){}
+                    renderGroup(panel,dialog,target,result,complete);
+                    a.tip("Invitation setting updated.");
+                },()->{
+                    if(dialog.isShowing())v.setEnabled(true);
+                    a.tip("Could not change invitation settings. Check group access and connection.");
+                });
+            })),6,false);
+        policy.setAllCaps(false);policy.setMinHeight(a.dp(48));
+    }
+    void renderGroup(LinearLayout panel,Dialog d,JSONObject target,JSONObject result,boolean complete){
         if(!d.isShowing())return;
         panel.removeAllViews();head(panel,d,"Group info");
         String room=target.optString("id"),title=result.optString("title",target.optString("title"));
@@ -223,10 +274,13 @@ final class ChatInfo {
         identity(panel,Cloud.obj("title",title,"group",true),true,complete?members.length()+" members":"Shared shopping list");
         a.menuAction(d,panel,"basket","Open shopping list",()->a.selectRoom(room,title),false);
         if(result.optBoolean("invite"))a.menuAction(d,panel,"share","Share invitation",()->a.sendLink(Cloud.obj("action","invite","room",room)),false);
+        invitePolicy(panel,d,target,result,complete);
+        if(result.optBoolean("admin")&&!result.has("member_invites"))
+            a.put(panel,a.link("Refresh invitation settings",b->loadInvitePolicy(panel,d,target,result,complete)),4,false);
         boolean owner=complete&&result.optBoolean("admin");
         if(owner)a.menuAction(d,panel,"groups","Add member",()->addMember(target,members),false);
         a.put(panel,a.label(complete?"Members":"Known contacts in this group",18,a.INK,true),14,false);
-        if(!complete)a.put(panel,a.label("The full member list and management controls need an online server update. Invitation links still follow the existing group permissions.",14,a.MUTED,false),5,false);
+        if(!complete)a.put(panel,a.label("Full member management needs the online group service. Invitations still follow the existing group permissions.",14,a.MUTED,false),5,false);
         if(members.length()==0)a.put(panel,a.label(complete?"No members":"No contact details available",14,a.MUTED,false),6,false);
         for(int i=0;i<members.length();i++){
             JSONObject m=members.optJSONObject(i);if(m==null)continue;

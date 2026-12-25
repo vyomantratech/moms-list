@@ -16,15 +16,17 @@ final class Calls {
     private AudioPeer peer;
     private CallSounds sounds;
     private JSONObject incomingOffer;
+    private CallMotion.IncomingPulse incomingPulse;
     private boolean focusReady;
     private CallSounds sounds(){if(sounds==null)sounds=new CallSounds(a);return sounds;}
     private void silence(){if(sounds!=null)sounds.stop();}
     private void ringback(){if(a.started&&focusReady&&peer!=null&&now()<deadline&&!remoteSet&&!connected&&"Ringing".equals(label))sounds().startRingback();}
     void suspended(){
+        if(incomingPulse!=null)incomingPulse.pause();
         silence();
         if(incoming!=null&&incomingOffer!=null&&deadline>now())CallService.ring(a, incomingOffer,deadline-now());
     }
-    void resumed(){ringback();}
+    void resumed(){if(incomingPulse!=null&&!answering&&now()<deadline)incomingPulse.resume();ringback();}
     private LinearLayout bar;
     private Button info;
     private Dialog incoming,expanded,routes;
@@ -34,7 +36,8 @@ final class Calls {
     private boolean answering;
     private AudioManager audio;
     private int previousMode,serial;
-    private boolean muted,remoteSet,connected,checking,previousSpeaker,reconnecting;
+    private boolean muted,remoteSet,connected,previousSpeaker,reconnecting;
+    private final CallPollGate polls=new CallPollGate();
     private long deadline,joined,connectUntil,answerAckUntil;
     private String callId="",name="",common="",label="";
     private final AudioManager.OnAudioFocusChangeListener focus=change->{
@@ -76,29 +79,33 @@ final class Calls {
         });
     }
     void check(){
-        if(a.me.isEmpty()||a.cloud.prefs.getString("access","").isEmpty()||checking||(!a.started&&!busy()))return;
+        if(a.me.isEmpty()||a.cloud.prefs.getString("access","").isEmpty()||(!a.started&&!busy()))return;
         if(peer!=null&&callId.isEmpty())return;
         int seq=serial;
-        checking=true;
+        if(!polls.begin(seq))return;
         signal(Cloud.obj("op","ring"),r->{
-            if(seq!=serial)return;
-            checking=false;
+            if(!polls.finish(seq))return;
             if(!r.has("id")||(!callId.isEmpty()&&!callId.equals(r.optString("id")))){
                 if(busy()){if(peer!=null&&!connected)a.tip("The call ended before audio connected.");end(false);}
                 if(a.tab==4&&!a.chats.thread.isEmpty())a.chats.refresh();return;
             }
             if(peer==null){
                 if(r.optBoolean("incoming")&&!r.optBoolean("active")&&incoming==null&&!answering){
-                    if(a.started)ring(r);else CallService.ring(a,r);
+                    if(a.started&&PushRegistration.deviceAwake(a))ring(r);else CallService.ring(a,r);
                 }else if(r.optBoolean("active")&&incoming!=null)end(false);
-                else if(incoming!=null&&a.started&&!answering&&now()<deadline){
-                    Alerts.manager(a).cancel(CallService.INCOMING);sounds().startIncoming();
+                else if(incoming!=null&&!answering&&now()<deadline){
+                    if(a.started&&PushRegistration.deviceAwake(a)){
+                        Alerts.manager(a).cancel(CallService.INCOMING);sounds().startIncoming();
+                    }else{
+                        silence();CallService.ring(a,r,deadline-now());
+                    }
                 }
             }else if(r.optBoolean("active")&&!remoteSet){
+                android.util.Log.i("MLAudio","Remote answer received");
                 remoteSet=true;if(sounds!=null)sounds.stopRingback();deadline=now()+r.optInt("seconds")*1000L;
                 connectUntil=now()+CallSdp.CONNECTION_MS;label="Connecting audio";peer.answer(r.optString("sdp"));
             }
-        },notice->{if(seq==serial)checking=false;});
+        },notice->polls.finish(seq));
     }
     /** Only after the visible activity consumed a genuine PendingIntent.
      * Re-read server ring state: an expired/cancelled or other call never
@@ -145,6 +152,9 @@ final class Calls {
         a.notes.stop();
         String basket=sharedBasket(a.room);
         int seq=++serial;
+        // A status poll from the idle/ringing generation may still be pending.
+        // Reset admission for this call before ignoring its stale callback.
+        polls.reset(seq);
         name=caller?a.hub.display(person):callerName(ring);
         callId=caller?"":ring.optString("id");
         label=caller?"Preparing call":"Preparing answer";
@@ -180,7 +190,7 @@ final class Calls {
                         callId=r.optString("id");common=r.optString("basket");answerAckUntil=0;
                         label=caller?"Ringing":"Connecting audio";
                         deadline=now()+r.optInt("seconds")*1000L;
-                        if(!caller&&!connected)connectUntil=now()+CallSdp.CONNECTION_MS;
+                        if(!caller&&!connected){connectUntil=now()+CallSdp.CONNECTION_MS;android.util.Log.i("MLAudio","Answer acknowledged");}
                         ringback();
                         check();
                     },notice->{if(seq==serial){a.tip(notice);end(true);}});
@@ -193,8 +203,27 @@ final class Calls {
                 }}
                 public void state(String message){if(seq==serial){reconnecting=true;label=message;}}
             });
-            controls();tick(seq);peer.start(a,caller?null:ring.optString("sdp"),gatherMs);
+            controls();tick(seq);
+            // Try the optional relay before SDP creation, but never block the UI
+            // or wait past the short fallback deadline. Server offer expiry wins.
+            startPeer(seq,caller,caller?null:ring.optString("sdp"),caller?person.optString("id"):ring.optString("thread"));
         }catch(RuntimeException|LinkageError e){a.tip("Unable to open the microphone on this phone.");end(true);}
+    }
+    private void startPeer(int seq,boolean caller,String offer,String thread){
+        final AudioPeer current=peer;
+        final boolean[] started={false};
+        TurnIce.Result ready=servers->{
+            if(seq!=serial||peer!=current||started[0])return;
+            started[0]=true;
+            long budget=caller?CallSdp.MAX_GATHER_MS:CallSdp.answerGatherBudget(deadline-now());
+            if(budget<1000L){a.tip("The incoming call has expired. Ask them to call again.");end(true);return;}
+            current.start(a,offer,budget,servers);
+        };
+        long wait=caller?TurnIce.WAIT_MS:Math.min(TurnIce.WAIT_MS,Math.max(0L,deadline-now()-6500L));
+        if(wait==0){ready.ready(Collections.emptyList());return;}
+        clock.postDelayed(()->ready.ready(Collections.emptyList()),wait);
+        // A late or failed credential request cannot restart or resurrect a call.
+        TurnIce.fetch(a.cloud,a.me,thread,caller?"":callId,now()+wait,servers->a.runOnUiThread(()->ready.ready(servers)));
     }
     void tick(int seq){
         if(serial!=seq||peer==null)return;
@@ -219,11 +248,12 @@ final class Calls {
         LinearLayout center=a.put(tile,a.line(false),0,false);center.setGravity(Gravity.CENTER);
         ImageButton b=a.put(center,a.iconButton(glyph,text,Color.WHITE,v->action.run()),0,false);
         a.square(b,62);a.ripple(b,a.bg(color,32));b.setImageDrawable(a.symbol(glyph,Color.WHITE,26));
+        CallMotion.responsive(a,b);
         a.centered(tile,text,13,a.SNOW,true,10);return b;
     }
     private void answer(JSONObject ring){
         if(answering||incoming==null)return;
-        answering=true;silence();int seq=serial;
+        answering=true;if(incomingPulse!=null)incomingPulse.pause();silence();int seq=serial;
         a.microphone(()->{
             if(seq!=serial||incoming==null||!callId.equals(ring.optString("id"))){a.tip("This call has ended");return;}
             if(now()>=deadline){a.tip("This call has ended");end(true);return;}
@@ -232,7 +262,7 @@ final class Calls {
         });
     }
     void denied(){
-        if(answering){answering=false;if(incoming!=null&&a.started&&now()<deadline)sounds().startIncoming();}
+        if(answering){answering=false;if(incoming!=null&&a.started&&now()<deadline){if(incomingPulse!=null)incomingPulse.resume();sounds().startIncoming();}}
     }
     private Dialog phone(boolean ringing,JSONObject offer){
         a.keyboard(a.getCurrentFocus());
@@ -244,7 +274,12 @@ final class Calls {
         a.centered(p,"momlist",17,a.SNOW,true,6);
         a.put(p,new Space(a),0,true).getLayoutParams().height=0;
         LinearLayout center=a.put(p,a.line(false),14,false);center.setGravity(Gravity.CENTER);
-        a.hub.avatar(center,name,108,false);
+        if(ringing){
+            CallMotion.IncomingPulse pulse=new CallMotion.IncomingPulse(a);
+            center.addView(pulse,new LinearLayout.LayoutParams(a.dp(156),a.dp(156)));
+            a.hub.avatar(pulse,name,108,false);incomingPulse=pulse;
+            d.setOnDismissListener(v->{pulse.pause();if(incomingPulse==pulse)incomingPulse=null;});
+        }else a.hub.avatar(center,name,108,false);
         a.heavy(a.centered(p,name,31,a.SNOW,true,20));
         TextView state=a.centered(p,ringing?"Incoming voice call":detail.isEmpty()?label:detail,18,a.SNOW,false,9);
         if(!ringing)duration=state;
@@ -264,7 +299,8 @@ final class Calls {
             list.setTextColor(a.SNOW);hide.setTextColor(a.SNOW);
             d.setOnDismissListener(v->{if(expanded==d){expanded=null;duration=null;largeMic=null;}});
         }
-        d.setContentView(scroll);d.show();d.getWindow().setLayout(-1,-1);d.getWindow().setStatusBarColor(a.BANNER);return d;
+        d.setContentView(scroll);d.show();d.getWindow().setLayout(-1,-1);d.getWindow().setStatusBarColor(a.BANNER);
+        if(ringing&&incomingPulse!=null)incomingPulse.resume();return d;
     }
     private void mute(){
         if(peer==null)return;
@@ -343,8 +379,9 @@ final class Calls {
         Cloud.CALL_IO.execute(()->{try{if(owner.equals(a.cloud.uid()))a.cloud.family(Cloud.obj("op","hangup","call",id));}catch(Exception ignored){}});
     }
     void end(boolean notify){
-        serial++;clock.removeCallbacksAndMessages(null);checking=false;
+        serial++;clock.removeCallbacksAndMessages(null);polls.reset(serial);
         silence();incomingOffer=null;focusReady=false;
+        if(incomingPulse!=null){incomingPulse.pause();incomingPulse=null;}
         if(notify&&!callId.isEmpty())hangup(callId);
         callId=common=detail="";connected=remoteSet=answering=reconnecting=false;connectUntil=answerAckUntil=0;
         if(routes!=null){routes.dismiss();routes=null;}

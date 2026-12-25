@@ -14,7 +14,8 @@ Reviewed 25 December 2026 for alpha06 (build 14). All three [CI jobs](https://gi
 - [ ] Deploy and verify public HTTPS /delete-account/ on the domain, without needing the app to request deletion. Check the support inbox is monitored. Update and review actual privacy/retention text at /privacy (current text covers account and lists, but chat, contact discovery, audio/call, report and storage changes must be audited against the shipped code). Link it from the listing and the app.
 - [ ] Verify Android 16 insets/IME, rotation and tablets, active call microphone start/stop and live-shopping service timeout, permission refusal, notification visibility, network loss, app links and Google/email login. Run on 16 KB hardware/emulator in addition to alignment checks. Do not claim this passes until tested on these devices.
 
-- [ ] Review and activate the staged FCM backend with server-only credentials and verify locked-screen call ringing, answer/decline, expiry, permissions and real two-phone delivery. See [FCM setup](android/FCM_SETUP.md). Google Play approval and cross-network audio are still unverified.
+- [x] Activate the reviewed FCM backend with server-only credentials; verify authenticated webhook and one targeted locked-phone message push.
+- [ ] Verify genuine locked-screen call ringing, answer/decline, expiry, permissions and real two-phone audio/delivery. See [FCM setup](android/FCM_SETUP.md). Google Play approval and cross-network audio are still unverified.
 
 ## Genuine deletion processing (mandatory operational release gate)
 
