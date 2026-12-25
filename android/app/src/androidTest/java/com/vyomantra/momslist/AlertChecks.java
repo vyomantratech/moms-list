@@ -10,7 +10,7 @@ import android.widget.TextView;
 import org.json.*;
 import java.util.ArrayList;
 
-/** Run only on a fresh offline Android 15 emulator. No network or real account required. */
+/** Run on a fresh disposable Android 15+ emulator; only audioOffer mode enables networking. */
 public final class AlertChecks extends Instrumentation {
     static final String USER="sample-account";
     static final String HOME="11111111-1111-4111-8111-111111111111";
@@ -22,11 +22,20 @@ public final class AlertChecks extends Instrumentation {
         if(!condition)throw new AssertionError(message);
         report.append("PASS ").append(message).append('\n');
     }
-    @Override public void onCreate(Bundle args){super.onCreate(args);start();}
+    private boolean audioOnly;
+    @Override public void onCreate(Bundle args){super.onCreate(args);audioOnly=args!=null&&"true".equals(args.getString("audioOnly"));start();}
     @Override public void onStart(){
         Bundle out=new Bundle();
         try{
-            runChecks();report.append("ALERT_CHECKS_OK\n");
+            if(audioOnly){
+                target=getTargetContext();
+                expect(new Cloud(target).uid().isEmpty(),"Signed-out disposable device for WebRTC negotiation");
+                android.net.ConnectivityManager cm=(android.net.ConnectivityManager)target.getSystemService(Context.CONNECTIVITY_SERVICE);
+                for(int i=0;i<50&&cm.getActiveNetwork()==null;i++)SystemClock.sleep(200);
+                expect(cm.getActiveNetwork()!=null,"Network enabled for real ICE candidate gathering");
+                verifyAudioOffer();
+                report.append("AUDIO_OFFER_OK\n");
+            }else{runChecks();report.append("ALERT_CHECKS_OK\n");}
             out.putString("stream",report.toString());finish(Activity.RESULT_OK,out);
         }catch(Throwable e){
             out.putString("stream",report.toString()+android.util.Log.getStackTraceString(e));finish(Activity.RESULT_CANCELED,out);
@@ -372,7 +381,7 @@ public final class AlertChecks extends Instrumentation {
                 public void connected(){}
                 public void state(String message){}
                 public void description(String offer){
-                    if(!offer.contains("m=audio")||offer.contains("m=video")){failed("Expected audio only");return;}
+                    if(!CallSdp.usable(offer)||offer.contains("m=video")){failed("Expected audio only with an ICE candidate");return;}
                     android.util.Log.i("MLAudio","Starting answer");
                     pair[1]=new AudioPeer(new AudioPeer.Listener(){
                         public void failed(String error){result[0]=error;ready.countDown();}
@@ -381,20 +390,41 @@ public final class AlertChecks extends Instrumentation {
                         public void description(String answer){
                             android.util.Log.i("MLAudio","Applying answer");
                             pair[0].answer(answer,()->{
-                                result[0]=answer.contains("m=audio")?"OK":"Missing audio";
+                                result[0]=CallSdp.usable(answer)&&!answer.contains("m=video")?"OK":"Missing audio ICE candidate";
                                 ready.countDown();
                             });
                         }
                     });
-                    pair[1].start(target,offer,5000);
+                    pair[1].start(target,offer,CallSdp.MAX_GATHER_MS);
                 }
             });
-            pair[0].start(target,null,5000);
+            pair[0].start(target,null,CallSdp.MAX_GATHER_MS);
         });
-        ready.await(18,java.util.concurrent.TimeUnit.SECONDS);
+        ready.await(30,java.util.concurrent.TimeUnit.SECONDS);
         android.util.Log.i("MLAudio","Closing audio peers");
         runOnMainSync(()->{for(AudioPeer p:pair)if(p!=null)p.close();});
         expect("OK".equals(result[0]),"WebRTC audio-only offer and answer on emulator "+result[0]);
+    }
+    void verifyOfflineAudioRoute()throws Exception{
+        android.net.ConnectivityManager cm=(android.net.ConnectivityManager)target.getSystemService(Context.CONNECTIVITY_SERVICE);
+        for(int i=0;i<50&&cm.getActiveNetwork()!=null;i++)SystemClock.sleep(200);
+        expect(cm.getActiveNetwork()==null,"Network remains disabled for offline tests");
+        getUiAutomation().grantRuntimePermission(target.getPackageName(),android.Manifest.permission.RECORD_AUDIO);
+        java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+        String[] result={""};AudioPeer[] peer=new AudioPeer[1];
+        try{
+            runOnMainSync(()->{
+                peer[0]=new AudioPeer(new AudioPeer.Listener(){
+                    public void description(String sdp){result[0]="Unexpected offline candidate";ready.countDown();}
+                    public void failed(String message){result[0]=message;ready.countDown();}
+                    public void connected(){}
+                    public void state(String message){}
+                });
+                peer[0].start(target,null,2500L);
+            });
+            expect(ready.await(8,java.util.concurrent.TimeUnit.SECONDS),"Offline audio setup resolves within its bound");
+            expect(result[0].startsWith("Couldn't find an audio route"),"Offline audio rejects missing ICE route");
+        }finally{runOnMainSync(()->{if(peer[0]!=null)peer[0].close();});}
     }
     void pushNotificationActions(Cloud cloud){
         runOnMainSync(()->{
@@ -439,7 +469,7 @@ public final class AlertChecks extends Instrumentation {
         brandedPopups();
         familyScreens();
         navigationMotion();
-        verifyAudioOffer();
+        verifyOfflineAudioRoute();
         waitForIdleSync();
         runOnMainSync(()->{app.dismissWelcome();app.screen(3);});
         click("Group notifications");

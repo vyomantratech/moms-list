@@ -86,8 +86,10 @@ final class AudioPeer implements PeerConnection.Observer {
             if(step==3&&answerApplied!=null){answerApplied.run();answerApplied=null;}
             if(step==2){
                 localSet=true;
+                // A COMPLETE callback can be empty, especially after a network
+                // transition. Keep the bounded watchdog even after COMPLETE.
+                main.postDelayed(gatherTimeout,Math.max(0L,gatherUntil-SystemClock.elapsedRealtime()));
                 if(gatherComplete||peer.iceGatheringState()==PeerConnection.IceGatheringState.COMPLETE){gatherComplete=true;send(false);}
-                else main.postDelayed(gatherTimeout,Math.max(0L,gatherUntil-SystemClock.elapsedRealtime()));
             }
         });}
     }
@@ -97,7 +99,7 @@ final class AudioPeer implements PeerConnection.Observer {
         if(closed||sent||failed||!localSet)return;
         SessionDescription local=peer.getLocalDescription();
         if(local==null||!CallSdp.usable(local.description)){
-            if(timeout||gatherComplete)fail("Couldn't find an audio route. Try both phones on the same Wi-Fi or another network.");
+            if(timeout)fail("Couldn't find an audio route. Try both phones on the same Wi-Fi or another network.");
             return;
         }
         sent=true;main.removeCallbacks(gatherTimeout);events.description(local.description);
@@ -136,7 +138,7 @@ final class AudioPeer implements PeerConnection.Observer {
     }
     public void onSignalingChange(PeerConnection.SignalingState state){}
     public void onIceConnectionReceivingChange(boolean receiving){}
-    public void onIceCandidate(IceCandidate c){}
+    public void onIceCandidate(IceCandidate c){main.post(()->{if(gatherComplete)send(false);});}
     public void onIceCandidatesRemoved(IceCandidate[] c){}
     public void onAddStream(MediaStream stream){}
     public void onRemoveStream(MediaStream stream){}

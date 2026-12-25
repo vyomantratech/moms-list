@@ -371,11 +371,27 @@ jobs:
           adb shell wm density 320
           adb shell input keyevent 82
           adb shell wm dismiss-keyguard
-          adb shell svc wifi disable
-          adb shell svc data disable
           adb install app-debug.apk
           stat -c "%s bytes" app-debug.apk
           adb install -t app-debug-androidTest.apk
+      - name: Check genuine WebRTC offer and answer on a signed-out device
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          # ICE requires a network interface. Do this before injecting any fixture
+          # account or launching the application UI; no family RPC is involved.
+          adb shell svc wifi enable
+          adb shell svc data enable
+          timeout 75 adb shell am instrument -w -e audioOnly true com.vyomantra.momslist.test/com.vyomantra.momslist.AlertChecks | tee "$RUNNER_TEMP/audio.log"
+          grep -q AUDIO_OFFER_OK "$RUNNER_TEMP/audio.log"
+      - name: Return to offline fixture mode
+        if: always()
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb shell am force-stop com.vyomantra.momslist
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell pm revoke com.vyomantra.momslist android.permission.RECORD_AUDIO
           adb shell "run-as com.vyomantra.momslist sh -c 'mkdir -p files && cat > files/household.json'" < "$RUNNER_TEMP/household.json"
       - name: Exercise notification opt-in, scheduling, update filtering and tap destinations
         run: |
