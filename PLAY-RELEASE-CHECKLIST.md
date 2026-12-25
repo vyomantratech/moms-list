@@ -1,18 +1,20 @@
 # Mom’s List — Google Play release readiness
 
-Reviewed 25 December 2026. The code changes below prepare a candidate, not an approved Play release.
+Reviewed 25 December 2026 for alpha06 (build 14). All three [CI jobs](https://github.com/vyomantratech/moms-list/actions/runs/51735360503) passed; this is a test candidate, not an approved Play release.
 
 ## Before testing
 
-- [x] API 36 compile/target configured; AGP 8.10.1 with existing Gradle 8.11.1. Install platform 36 in CI. Keep Java 17 and min SDK 23.
+- [x] API 36 compile/target configured; AGP 8.10.1 with existing Gradle 8.11.1. Install platform 36 in CI. Keep Java 17 and min SDK 24.
 - [x] Add a clearly labelled **Profile → Account → Delete account** request action, with a deliberate confirmation and server receipt. It must authenticate the signed-in owner, and the client never holds an admin secret.
 - [x] Require explicit, per-account current Terms of Service and community-rules acceptance before normal signed-in posting features, including Google profile setup. Store the version locally; decline permits sign-out and account deletion. Add terms link in Profile. Bump the app revision when approved terms change. Older clients and direct API calls do not inherit this UI gate.
-- [x] Add a separately accessible website path at `/delete-account/` with a direct request method to the existing privacy-page mailbox; add app privacy-policy link. Hostinger packaging includes deletion page.
+- [x] Add a separately accessible website path at `/delete-account/` with a direct request method to the existing privacy-page mailbox; add app privacy-policy link. The Cloudflare/hosting ZIP (historically named Hostinger-preview) includes the deletion page.
 - [x] Build unsigned release AAB in CI; do not submit this artifact without the team's proper upload-key signing and a version code above the last uploaded version.
 - [x] Check 64-bit native ELF segment alignment of the actual AAB and 16 KB zip alignment of the debug APK. This is critical with bundled WebRTC. Do not disable this check if it fails: update the affected dependency and retest.
 - [ ] Apply account-deletion request migration to staging, then production only after testing/approval. Verify signed-in user can request once, repeated request has identical receipt, anonymous/cross-user access fails, cancellation sends nothing, offline failure doesn't show success.
 - [ ] Deploy and verify public HTTPS /delete-account/ on the domain, without needing the app to request deletion. Check the support inbox is monitored. Update and review actual privacy/retention text at /privacy (current text covers account and lists, but chat, contact discovery, audio/call, report and storage changes must be audited against the shipped code). Link it from the listing and the app.
 - [ ] Verify Android 16 insets/IME, rotation and tablets, active call microphone start/stop and live-shopping service timeout, permission refusal, notification visibility, network loss, app links and Google/email login. Run on 16 KB hardware/emulator in addition to alignment checks. Do not claim this passes until tested on these devices.
+
+- [ ] Review and activate the staged FCM backend with server-only credentials and verify locked-screen call ringing, answer/decline, expiry, permissions and real two-phone delivery. See [FCM setup](android/FCM_SETUP.md). Google Play approval and cross-network audio are still unverified.
 
 ## Genuine deletion processing (mandatory operational release gate)
 
@@ -32,7 +34,7 @@ Handle one verified request at a time. Review associated data including user pro
 ## Play Console tasks (separate from code)
 
 - [ ] Complete identity/account and developer verification; choose app signing enrollment and securely store upload credentials. Upload a properly signed, versioned AAB to a testing track.
-- [ ] Enter public privacy URL and deletion URL; complete Data safety using actual data paths and SDK disclosures. Account identifiers, email/name, user-generated lists and messages, profile/list/chat photos, voice notes, call metadata, optional contact discovery, diagnostics/hosting logs and any other SDK/provider data are audit candidates. Distinguish data transmitted off device, required vs optional collection, purpose, retention, encryption, deletion and whether shared. Do not tick categories purely from permissions or this checklist.
+- [ ] Enter public privacy URL and deletion URL; complete Data safety using actual data paths and SDK disclosures. Account identifiers, email/name, user-generated lists and messages, profile/list/chat photos, voice notes, call metadata, optional contact discovery, diagnostics/hosting logs Firebase Installation IDs, push preference/notification metadata and any other SDK/provider data are audit candidates. Distinguish data transmitted off device, required vs optional collection, purpose, retention, encryption, deletion and whether shared. Do not tick categories purely from permissions or this checklist.
 - [ ] Complete App access with durable testing instructions and reviewer-accessible credentials for the signed-in features. Provide a working demo account and explain sign-in and invite flow. Never put a real user's password in the repo.
 - [ ] Declare foreground service types used (microphone for voice calls and data sync for the retained live-shopping diagnostic/service path (not exposed in the normal Profile)). Show the actual user-initiated flow, persistent notifications and stop behavior, including required demonstration videos. Verify all merged permissions from the release AAB and remove only permissions not used; document microphone runtime permission and notifications consent.
 - [ ] Complete content rating/target audience, ads, UGC declarations, and policy review for chatting/photos/voice. Review and approve the public Terms and in-app community rules, and keep the published policy consistent with the rules users actually accept. The updated UI gates posting before acceptance; validate sign-out/decline, changed version, account switching, Google onboarding, deep links and restoration. Maintain real block/report and staffed moderation workflows, escalation, triage and timely response; admission criteria and staffed moderation are not satisfied by buttons alone. Verify contact discovery doesn't upload address books unexpectedly. Verify no sensitive broad-storage, call log or SMS permissions are introduced.

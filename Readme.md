@@ -18,19 +18,19 @@
 
 Mom’s List helps households plan a shop together. Keep a private list on your phone, share a new list with someone you trust, or shop from the same family basket while you talk. A photo or voice note can tell the shopper exactly which packet to pick up.
 
-## Alpha06 source / latest verified preview
+## Alpha06 preview
 
 Alpha06 targets Android 16/API 36, and supports Android 7.0+ (the new messaging SDK minimum). It adds the founder’s launcher artwork, animated navigation, branded dialogs, Google profile setup, a palette carousel with system appearance, original-quality photos, group/contact info, opt-in chat avatars, in-app call tones, and account-deletion request and terms acceptance screens. Shared original photos, group management, chat avatars and account deletion need their reviewed backend setup before live use. See [release checklist](PLAY-RELEASE-CHECKLIST.md). Alpha06 adds an optional Firebase Cloud Messaging client and staged Supabase sender; see [setup](android/FCM_SETUP.md). No paid plan or live backend deployment is included.
 
-Alpha06 incorporates the latest two-phone feedback: Berry by default, a cleaner Contacts tab, profile sharing in Profile, no redundant photo notices or persistent Undo, improved voice-call signaling and connection states, and optional background call/message push alerts. The latest verified download remains alpha05 until alpha06 CI passes.
+Alpha06 incorporates the latest two-phone feedback: Berry by default, a cleaner Contacts tab, profile sharing in Profile, no redundant photo notices or persistent Undo, improved voice-call signaling and connection states, and optional background call/message push alerts. All three CI jobs passed for alpha06; the configured Android APK and matching website files are linked below.
 
 ## Try Mom’s List 2.0
 
-**Android preview · v2.0.0-alpha05 · build 13 · 25 December 2026**
+**Android preview · v2.0.0-alpha06 · build 14 · 25 December 2026**
 
-[**Download the APK ZIP**](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17826235925) · [Preview the screens](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17826391957) · [Unsigned AAB](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17825297937) · [Two-phone test guide](Moms-List-2.0.md#test-the-alpha) · [Build results](https://github.com/vyomantratech/moms-list/actions/runs/51727387278)
+[**Download the APK ZIP**](https://github.com/vyomantratech/moms-list/actions/runs/51735360503/artifacts/17829115668) · [Preview the screens](https://github.com/vyomantratech/moms-list/actions/runs/51735360503/artifacts/17829392308) · [Unsigned AAB](https://github.com/vyomantratech/moms-list/actions/runs/51735360503/artifacts/17828312893) · [Two-phone test guide](Moms-List-2.0.md#test-the-alpha) · [Build results](https://github.com/vyomantratech/moms-list/actions/runs/51735360503)
 
-The Android 13 and 16 emulator checks, APK/AAB builds, native 16 KB alignment, and deletion-request authorization checks passed. The AAB is unsigned and requires the company’s upload-key signing. The team still needs to verify calls, Bluetooth, locked-screen alerts and invite links on two physical phones. Use test accounts and non-sensitive data.
+All three CI jobs passed: Android 13 UI, Android 16 WebRTC offer/answer and notification checks, configured APK/AAB builds, native 16 KB alignment, private FCM queue and deletion-request authorization tests. The Android Firebase configuration was verified in CI. Actual push delivery remains pending secure Supabase sender activation and two-phone testing. The AAB is unsigned and requires the company’s upload-key signing. The team still needs to verify calls, Bluetooth, locked-screen alerts and invite links on two physical phones. Use test accounts and non-sensitive data.
 
 Sign in to GitHub, download the ZIP and extract `app-debug.apk`. Install the same APK on both phones. If Android reports a signing conflict, **save a copy of important lists before uninstalling**. Removing the app erases local lists and trip history.
 
@@ -77,7 +77,7 @@ The pilot allows **15 minutes of calls per person per UTC day**. Both participan
 - **Lists** shows active lists under **To buy**. **Sent** and **Received** also show shared lists from that set. **Finished** shows trips saved on this phone.
 - **Contacts** holds people, requests and Add Contact. Share your profile and show your own QR in Profile. Matching a selected contact detail requires verification and opt-in. The app does not upload a whole address book.
 - **The item field** shows up to five matches as you type. Search 4,024 catalogue entries across 93 categories, or enter your own item, quantity and unit.
-- Use **Notes & photos** to attach a picture or leave instructions, such as which rice to buy. Pinch or double-tap to zoom. Alpha05 keeps posted photo originals up to 10 MiB; large shared originals require the staged private Storage setup. Earlier attachments remain readable.
+- Use **Notes & photos** to attach a picture or leave instructions, such as which rice to buy. Pinch or double-tap to zoom. Alpha06 keeps posted photo originals up to 10 MiB; large shared originals require the staged private Storage setup. Earlier attachments remain readable.
 - **Finish trip** saves a copy in **History** on your phone and clears the active basket. Finished named private lists move out of To buy. Open a saved trip to copy it to a new list. For a group, this also clears the list on other members’ phones when they sync.
 - **Profile** lets you edit your shopping name and photo, switch themes and choose English, Tamil, Hindi, Kannada, Telugu or Malayalam. Some chat, settings and catalogue text remains in English. Profile counts include saved trips and checked items in the cached lists.
 
@@ -85,7 +85,7 @@ After signing in, you can edit your personal basket and previously synced group 
 
 ### Group notifications
 
-Turn on **Profile → Group notifications** and allow Android notifications. Private Supabase Realtime events prompt a refresh. Polling remains available when the socket disconnects. Alpha06 includes optional Firebase Cloud Messaging for group, message and incoming-call alerts; actual delivery requires the company Firebase configuration and staged Supabase backend. [FCM setup and testing](android/FCM_SETUP.md).
+Turn on **Profile → Group notifications** and allow Android notifications. Private Supabase Realtime events prompt a refresh. Polling remains available when the socket disconnects. Alpha06 includes optional Firebase Cloud Messaging for group, message and incoming-call alerts; the APK includes the company Firebase client configuration, but actual delivery requires the staged Supabase backend, server-only credentials and webhook activation. [FCM setup and testing](android/FCM_SETUP.md).
 
 | Phone state | When the app checks for changes |
 | --- | --- |
@@ -96,7 +96,7 @@ Your own edits are silent. To test a real update, let the shared basket sync on 
 
 ## Preview links and deployment
 
-Use the [matching website ZIP](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17826290762) with the APK above. The build runner received HTTP 403 from the live site, so the team still needs to verify the association on a phone. Follow the [Cloudflare/hosting guide](android/hostinger/README.md) before changing the site.
+Use the [matching website ZIP](https://github.com/vyomantratech/moms-list/actions/runs/51735360503/artifacts/17828138258) with the APK above. The build runner received HTTP 403 from the live site, so the team still needs to verify the association on a phone. Follow the [Cloudflare/hosting guide](android/hostinger/README.md) before changing the site.
 
 GitHub lists **25 March 2027** as the expiry date for these preview downloads. For a newer build, choose the APK and website files from the **same successful [Android debug run](https://github.com/vyomantratech/moms-list/actions/workflows/moms-debug.yml)**. The signing certificate can change between runs.
 

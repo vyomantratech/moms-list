@@ -1,6 +1,6 @@
 # Mom’s List 2.0 · Talk while you shop
 
-**Vyomantra Technologies · Android 2.0.0-alpha06 source · Build 14 · 25 December 2026**
+**Vyomantra Technologies · Android 2.0.0-alpha06 · Build 14 · 25 December 2026**
 
 Amma adds tomatoes to the family basket and leaves a voice note describing how ripe they should be. At the shop, you call her from the conversation. She adds milk while you tick off the tomatoes. Both of you can keep shopping during the call.
 
@@ -8,9 +8,9 @@ Amma adds tomatoes to the family basket and leaves a voice note describing how r
 
 ## Test the alpha
 
-The verified links below are alpha05 (build 13) while alpha06 is being tested.
+All three CI jobs passed for alpha06 (build 14). The artifacts below come from the same verified build, including Firebase Android configuration.
 
-[**Download the Android ZIP**](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17826235925) · [Emulator screenshots](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17826391957) · [Matching website files](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17826290762) · [Unsigned AAB](https://github.com/vyomantratech/moms-list/actions/runs/51727387278/artifacts/17825297937) · [Build results](https://github.com/vyomantratech/moms-list/actions/runs/51727387278)
+[**Download the Android ZIP**](https://github.com/vyomantratech/moms-list/actions/runs/51735360503/artifacts/17829115668) · [Emulator screenshots](https://github.com/vyomantratech/moms-list/actions/runs/51735360503/artifacts/17829392308) · [Matching website files](https://github.com/vyomantratech/moms-list/actions/runs/51735360503/artifacts/17828138258) · [Unsigned AAB](https://github.com/vyomantratech/moms-list/actions/runs/51735360503/artifacts/17828312893) · [Build results](https://github.com/vyomantratech/moms-list/actions/runs/51735360503)
 
 Use two phones, two test accounts and the same `app-debug.apk` from the ZIP. Sign in to GitHub to download it. If a different debug certificate prevents an update, save any important lists before removing an older build. Uninstalling clears local data.
 
@@ -96,14 +96,14 @@ Group calls, video, budget tracking and paid infrastructure are deferred.
 
 | Check | Result | Scope |
 | --- | --- | --- |
-| [Android 13 emulator](https://github.com/vyomantratech/moms-list/actions/runs/51727387278) | Passed | Sign-in screens, terms, shopping and note UI, system light/dark and palette selection, local persistence and Tamil |
-| Android 16 emulator | Passed | Original photo byte/rotation/size tests, terms and profile setup, branded dialogs, info headers, sliding indicator, invitation handoff, offline notifications and local audio negotiation |
-| APK and unsigned AAB | Passed | Build 13, API 36, 16 KB native library and ZIP alignment checks |
-| [Database checks](supabase/tests/) | Passed in rollback tests | Contact consent, member access, list boundaries, replies, reactions, unread state, private media, blocking and daily call limits |
+| [Android 13 emulator](https://github.com/vyomantratech/moms-list/actions/runs/51735360503) | Passed | Sign-in screens, terms, shopping and note UI, system light/dark and palette selection, local persistence and Tamil |
+| Android 16 emulator | Passed | Original photo byte/rotation/size tests, terms and profile setup, branded dialogs, info headers, sliding indicator, invitation handoff, offline notifications, one-shot push actions, no persistent Undo, and separate networked candidate-bearing WebRTC offer/answer |
+| APK and unsigned AAB | Passed | Build 14, API 36, Firebase client configuration verified, 16 KB native library and ZIP alignment checks |
+| [Database checks](supabase/tests/) | Passed in rollback tests | Contact consent, member access, list boundaries, replies, reactions, unread state, private media, blocking and daily call limits; staged private FCM queue and authorization |
 | Live invitation domain | Unverified | The local handoff passed. The build runner received HTTP 403 from the live website. Check the [deployed files and signing certificate](android/hostinger/README.md) on a device. |
 | Two physical phones | Pending | Two-way audio quality, Bluetooth routing, real background delivery and cross-network syncing |
 
-The [tested app source](https://github.com/vyomantratech/moms-list/tree/9ce6688d8a02d91e898c7a2037c54389f2b6eb3e) and [preview artifacts](https://github.com/vyomantratech/moms-list/actions/runs/51727387278) belong together. If you use a later build, take its website package from the same run. Preserve other required certificate fingerprints.
+The [tested app source](https://github.com/vyomantratech/moms-list/tree/73578fd1fb988c6d669ac7d76e778735ad75cc51) and [preview artifacts](https://github.com/vyomantratech/moms-list/actions/runs/51735360503) belong together. If you use a later build, take its website package from the same run. Preserve other required certificate fingerprints.
 
 ## Engineering handoff
 
@@ -131,4 +131,4 @@ The main branch targets smoother interactions on Android 12 and 13 onward withou
 - New Google accounts choose their own display name, optional shopping nickname and unique username before using the app. Existing accounts and email registration are preserved.
 - Original-quality list photos, group/contact information, profile-photo sharing and call ringing should be tested with two disposable accounts. Any new private database or storage setup must be verified in a separate test environment before production rollout.
 - The profile hides developer diagnostic controls. Terms acceptance, account deletion request, and privacy link are included; the [Play checklist](PLAY-RELEASE-CHECKLIST.md) covers deployment and review.
-- Firebase Cloud Messaging support and a private push worker are included. The company must configure its client JSON, server-only FCM credentials and review the staged SQL/webhook before activating it, then test screen-off incoming calls. No plan or billing changes have been made. No existing notification backend is replaced by this preview. [FCM setup](android/FCM_SETUP.md)
+- Firebase Cloud Messaging support and a private push worker are included. The company Firebase client JSON is verified in CI; the team must configure server-only FCM credentials and review the staged SQL/webhook before activating it, then test screen-off incoming calls. No plan or billing changes have been made. No existing notification backend is replaced by this preview. [FCM setup](android/FCM_SETUP.md)

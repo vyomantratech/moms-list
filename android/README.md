@@ -1,14 +1,14 @@
-# Mom’s List • Android 2.0.0-alpha06 source
+# Mom’s List • Android 2.0.0-alpha06
 
 A product of Vyomantra Technologies. Open this directory in Android Studio or use JDK 17, Gradle 8.11.1 and SDK 36 with `gradle :app:assembleDebug`. Java, Android 7+. [App source](app/src/main/java/com/vyomantra/momslist/) · [Founder artwork](app/src/main/assets/product-icons/) · [Supabase migration](../supabase/migrations/).
 
 ## Company configuration
 
-Use only the publishable key from project `riwlqecorqkqlvzfenhq`. Set MOMS_SUPABASE_KEY in your user Gradle properties or local environment and as a GitHub Actions repository variable. Never use an admin or service key. Without this variable, CI only tests the offline UI. Apply all migrations in timestamp order on an empty target and verify authentication providers before distributing a build. Personal accounts and cached sessions are separate. Alpha05 account deletion requests and chat info use additional migrations; review and test them separately before applying to production. [Original photo storage](../supabase/staged/README-original-photos.md) is staged only.
+Use only the publishable key from project `riwlqecorqkqlvzfenhq`. Set MOMS_SUPABASE_KEY in your user Gradle properties or local environment and as a GitHub Actions repository variable. Never use an admin or service key. Without this variable, CI only tests the offline UI. Apply all migrations in timestamp order on an empty target and verify authentication providers before distributing a build. Personal accounts and cached sessions are separate. Alpha06 account deletion requests and chat info use additional migrations; review and test them separately before applying to production. [Original photo storage](../supabase/staged/README-original-photos.md) is staged only.
 
 ## Optional background push
 
-Alpha06 implements optional Firebase Cloud Messaging on Spark. Use the company configuration and follow [FCM setup](FCM_SETUP.md); push is inactive until the client and secure Supabase sender are configured.
+Alpha06 implements optional Firebase Cloud Messaging on Spark. Use the company configuration and follow [FCM setup](FCM_SETUP.md); the alpha06 CI APK includes the verified Firebase client configuration; live push remains inactive until the secure Supabase sender is configured and tested.
 
 ## Using the preview
 
@@ -37,6 +37,6 @@ Alpha06 implements optional Firebase Cloud Messaging on Spark. Use the company c
 
 ### Motion polish (Android 12/13+)
 
-The persistent bottom navigation draws a single, interruptible yellow selection indicator that glides between the four tabs. Screen transitions, basket section switches and bottom sheets use short eased animations and respect system animator settings. Android 13 offline smoke and Android 16 instrumentation passed for alpha05; both the debug APK and unsigned AAB built; older supported devices are not deliberately excluded. A physical 60/120 Hz phone is still needed for frame-timing and interaction feel.
+The persistent bottom navigation draws a single, interruptible yellow selection indicator that glides between the four tabs. Screen transitions, basket section switches and bottom sheets use short eased animations and respect system animator settings. Android 13 offline smoke and Android 16 instrumentation passed for alpha06; both the debug APK and unsigned AAB built; older supported devices are not deliberately excluded. A physical 60/120 Hz phone is still needed for frame-timing and interaction feel.
 
-For the verified alpha05 package and current checks see the [main README](../Readme.md) and [Play release checklist](../PLAY-RELEASE-CHECKLIST.md).
+For the verified alpha06 package and current checks see the [main README](../Readme.md) and [Play release checklist](../PLAY-RELEASE-CHECKLIST.md).
