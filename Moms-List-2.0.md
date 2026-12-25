@@ -75,7 +75,7 @@ The centre **+** opens **New list for…**. Choosing **My lists** keeps the new 
 
 | Asset | Where to put it | What to check after rebuilding |
 | --- | --- | --- |
-| Illustrated momlist logo | [branding/](branding/) as `momlist.webp`, `image(20261224-104329).webp` or `momlist.png` | Launcher, welcome screen and sign-in. Alpha05 bundles the confirmed founder logo and adaptive launcher icon. |
+| Illustrated momlist logo | [branding/](branding/) as `momlist.webp`, `image(20261224-104329).webp` or `momlist.png` | Launcher, welcome screen and sign-in. Alpha06 prefers the transparent PNG refinement, with a berry adaptive-icon background; the original founder artwork remains in the repository. |
 | Product artwork | [product-icons/](android/app/src/main/assets/product-icons/) using the exact [manifest filename](android/app/src/main/assets/product-icons/icon-manifest.csv) | Search suggestions, list previews and item rows. Missing images use the basket. |
 
 The manifest reserves 4,024 product filenames. Follow the [export instructions](android/app/src/main/assets/product-icons/README.md) for individual icons. The app logo and product icons are independent.

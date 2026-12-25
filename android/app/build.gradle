@@ -6,10 +6,10 @@ plugins {
 // normal offline/Realtime/polling builds still work and CI needs no secrets.
 if (file('google-services.json').isFile()) apply plugin: 'com.google.gms.google-services'
 android {
-    // Bundle the supplied artwork directly, without resizing or recompressing it.
+    // Bundle the selected transparent launcher artwork without build-time recompression.
     // The existing shopping basket is the fallback for checkouts predating the artwork.
     def branding = file('../../branding')
-    def supplied = ['momlist.webp','image(20261224-104329).webp','momlist.png'].collect { new File(branding,it) }.find { it.isFile() }
+    def supplied = ['momlist.png','momlist.webp','image(20261224-104329).webp'].collect { new File(branding,it) }.find { it.isFile() }
     def generated = layout.buildDirectory.dir('generated/momlistBrand')
     def brandTask = tasks.register('prepareMomlistBrand', Sync) {
         from(supplied ?: file('src/main/res/drawable/basket.xml'))

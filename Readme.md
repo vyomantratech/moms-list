@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="branding/momlist.webp" width="104" height="104" alt="Mom’s List founder artwork">
+  <img src="branding/momlist.png" width="104" height="104" alt="Mom’s List founder artwork">
 </p>
 
 <h1 align="center">Mom’s List</h1>
@@ -119,7 +119,7 @@ The [test coverage table](Moms-List-2.0.md#test-coverage) describes what the emu
 
 ## Brand assets
 
-**App logo.** The founder’s original [illustrated artwork](branding/momlist.webp) is bundled unchanged and used by the adaptive launcher icon, welcome and sign-in screens.
+**App logo.** The [transparent PNG](branding/momlist.png) refines the founder’s original [illustrated artwork](branding/momlist.webp), keeping the mother-and-child concept with berry and gold. The adaptive launcher uses a berry background instead of white.
 
 **Product icons.** Each catalogue item has a reserved filename in the [icon manifest](android/app/src/main/assets/product-icons/icon-manifest.csv). Add the matching WebP beside the manifest. Items without artwork keep the basket placeholder.
 
