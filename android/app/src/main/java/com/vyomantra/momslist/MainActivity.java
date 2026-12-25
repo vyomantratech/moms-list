@@ -170,7 +170,7 @@ public class MainActivity extends ShoppingUi {
     TextView counter;
     ProgressBar bar;
     EditText name, qty;
-    Spinner unit;
+    UnitField unit;
     String undo;
     Button restore;
     static class Item {
@@ -179,14 +179,33 @@ public class MainActivity extends ShoppingUi {
         long time;
         Item(String n,String q,String u,boolean p){name=n; qty=q; unit=u; picked=p;}
     }
-    Spinner units(String current){
-        Spinner s=new Spinner(this); s.setContentDescription(tr("Unit|அலகு|इकाई|ಘಟಕ|యూనిట్|യൂണിറ്റ്"));
-        ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,units);
-        a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        s.setAdapter(a); s.setSelection(Math.max(0,a.getPosition(current)));
-        s.setMinimumHeight(dp(48)); return s;
+    /** A compact button with the same selection API as the old Spinner,
+     * opening our branded choice sheet rather than the native dropdown. */
+    final class UnitField extends Button {
+        int position;
+        final String title=tr("Unit|அலகு|इकाई|ಘಟಕ|యూనిట్|യൂണിറ്റ്");
+        UnitField(String current){
+            super(MainActivity.this);
+            setAllCaps(false);setTextSize(15);setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+            setTextColor(INK);setMinWidth(0);setMinimumWidth(0);setMinHeight(dp(48));setMinimumHeight(dp(48));
+            setStateListAnimator(null);setElevation(0);
+            ripple(this,border(WHITE,EDGE,16));pad(this,9,8);
+            setCompoundDrawablesRelative(null,null,symbol("down",GREEN,15),null);
+            setCompoundDrawablePadding(dp(3));
+            setContentDescription(title);
+            setSelection(Arrays.asList(units).indexOf(current));
+            setOnClickListener(v->choices(title,units,position,this::setSelection));
+        }
+        void setSelection(int value){
+            position=Math.max(0,Math.min(units.length-1,value));
+            setText(units[position]);
+            if(android.os.Build.VERSION.SDK_INT>=30)setStateDescription(units[position]);
+        }
+        int getSelectedItemPosition(){return position;}
+        String getSelectedItem(){return units[position];}
     }
-    void tip(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+    UnitField units(String current){return new UnitField(current);}
+    void tip(String s){notice(s);}
     Cloud cloud;
     SharedPreferences account;
     String room="",me="",next="",title="",draftPhoto="";
@@ -618,7 +637,7 @@ public class MainActivity extends ShoppingUi {
         }
         pending();
     }
-    AlertDialog inviteDialog;
+    Dialog inviteDialog;
     void pending(){
         String code=InviteLinks.valid(prefs.getString("company.pending",""));
         if(me.isEmpty()||cloud.setupPending()||code==null||(inviteDialog!=null&&inviteDialog.isShowing()))return;
@@ -627,27 +646,17 @@ public class MainActivity extends ShoppingUi {
         Runnable clear=()->{
             if(code.equals(prefs.getString("company.pending","")))prefs.edit().remove("company.pending").apply();
         };
-        AlertDialog d=new AlertDialog.Builder(this)
-            .setTitle(tr("Open invitation?|அழைப்பைத் திறக்கவா?|निमंत्रण खोलें?|ಆಹ್ವಾನ ತೆರೆಯುವುದೇ?|ఆహ్వానం తెరవాలా?|ക്ഷണം തുറക്കണോ?"))
-            .setMessage(tr("This can join a group or add a shared list to your basket. Continue only if you trust the sender.|இது உங்களைக் குழுவில் சேர்க்கலாம் அல்லது பட்டியலை உங்கள் கூடையில் சேர்க்கலாம். அனுப்பியவரை நம்பினால் தொடரவும்.|इससे आप समूह में जुड़ सकते हैं या आपकी टोकरी में सूची जुड़ सकती है। भरोसेमंद व्यक्ति का लिंक ही खोलें।|ಗುಂಪಿಗೆ ಸೇರಬಹುದು ಅಥವಾ ನಿಮ್ಮ ಬುಟ್ಟಿಗೆ ಪಟ್ಟಿ ಸೇರಬಹುದು. ಕಳುಹಿಸಿದವರನ್ನು ನಂಬಿದರೆ ಮುಂದುವರಿಯಿರಿ.|మీరు గ్రూపులో చేరవచ్చు లేదా మీ బుట్టలో జాబితా చేరవచ్చు. పంపిన వారిని నమ్మితేనే కొనసాగండి.|ഗ്രൂപ്പിൽ ചേരുകയോ നിങ്ങളുടെ കൊട്ടയിൽ ലിസ്റ്റ് ചേർക്കുകയോ ചെയ്യും. അയച്ചയാളെ വിശ്വാസമുണ്ടെങ്കിൽ മാത്രം തുടരുക."))
-            .setNegativeButton(android.R.string.cancel,(dlg,w)->clear.run())
-            .setOnCancelListener(dlg->clear.run())
-            .setPositiveButton(tr("Accept|ஏற்கவும்|स्वीकारें|ಸ್ವೀಕರಿಸಿ|అంగీకరించు|സ്വീകരിക്കുക"),null).create();
-        inviteDialog=d;
-        d.show();
-        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            if(!me.equals(user)||!code.equals(prefs.getString("company.pending",""))){d.dismiss();return;}
-            if(busy){tip(t("Please wait a moment and tap Accept again.","சிறிது நேரம் கழித்து மீண்டும் ஏற்கவும்."));return;}
-            clear.run();d.dismiss();redeem(code);
-        });
+        inviteDialog=decision(
+            tr("Open invitation?|அழைப்பைத் திறக்கவா?|निमंत्रण खोलें?|ಆಹ್ವಾನ ತೆರೆಯುವುದೇ?|ఆహ్వానం తెరవాలా?|ക്ഷണം തുറക്കണോ?"),
+            tr("This can join a group or add a shared list to your basket. Continue only if you trust the sender.|இது உங்களைக் குழுவில் சேர்க்கலாம் அல்லது பட்டியலை உங்கள் கூடையில் சேர்க்கலாம். அனுப்பியவரை நம்பினால் தொடரவும்.|इससे आप समूह में जुड़ सकते हैं या आपकी टोकरी में सूची जुड़ सकती है। भरोसेमंद व्यक्ति का लिंक ही खोलें।|ಗುಂಪಿಗೆ ಸೇರಬಹುದು ಅಥವಾ ನಿಮ್ಮ ಬುಟ್ಟಿಗೆ ಪಟ್ಟಿ ಸೇರಬಹುದು. ಕಳುಹಿಸಿದವರನ್ನು ನಂಬಿದರೆ ಮುಂದುವರಿಯಿರಿ.|మీరు గ్రూపులో చేరవచ్చు లేదా మీ బుట్టలో జాబితా చేరవచ్చు. పంపిన వారిని నమ్మితేనే కొనసాగండి.|ഗ്രൂപ്പിൽ ചേരുകയോ നിങ്ങളുടെ കൊട്ടയിൽ ലിസ്റ്റ് ചേർക്കുകയോ ചെയ്യും. അയച്ചയാളെ വിശ്വാസമുണ്ടെങ്കിൽ മാത്രം തുടരുക."),
+            cancelText(),tr("Accept|ஏற்கவும்|स्वीकारें|ಸ್ವೀಕರಿಸಿ|అంగీకరించు|സ്വീകരിക്കുക"),false,clear,d->{
+                if(!me.equals(user)||!code.equals(prefs.getString("company.pending",""))){d.dismiss();return;}
+                if(busy){tip(t("Please wait a moment and tap Accept again.","சிறிது நேரம் கழித்து மீண்டும் ஏற்கவும்."));return;}
+                clear.run();d.dismiss();redeem(code);
+            });
     }
     void confirm(String title,String message,Runnable apply){
-        LinearLayout panel=line(true);Dialog d=sheet(panel);
-        heavy(put(panel,label(title,22,INK,true),0,false));
-        put(panel,label(message,15,MUTED,false),10,false);
-        LinearLayout actions=put(panel,line(false),18,false);
-        put(actions,link(cancelText(),v->d.dismiss()),0,true);
-        put(actions,button(getString(android.R.string.ok),GREEN,v->{d.dismiss();apply.run();}),8,true);
+        decision(title,message,cancelText(),getString(android.R.string.ok),false,null,d->{d.dismiss();apply.run();});
     }
     interface Choice {void select(int index);}
     void choices(String title,String[] names,int selected,Choice action){
@@ -776,7 +785,12 @@ public class MainActivity extends ShoppingUi {
                 if(dirty)p.put("items",new JSONArray(snapshot));
                 JSONObject r=cloud.rpc(p);
                 runOnUiThread(()->applySync(user,id,rev,dirty,snapshot,r));
-            }catch(Exception ex){runOnUiThread(()->{loading=false;if(status!=null&&room.equals(id))status.setText("Not synced · tap to retry");});}
+            }catch(Exception ex){runOnUiThread(()->{
+                loading=false;if(status!=null&&room.equals(id)){
+                    String why=ex.getMessage();
+                    status.setText(why!=null&&why.startsWith("Original photo not uploaded")?"Original photo waiting for upload · tap to retry":"Not synced · tap to retry");
+                }
+            });}
         });
     }
     void applySync(String user,String id,long rev,boolean dirty,String snapshot,JSONObject r){
@@ -991,6 +1005,23 @@ public class MainActivity extends ShoppingUi {
         if(data.getData()==null)return;
         android.net.Uri uri=data.getData();String who=me,sourceRoom=room;Dialog original=composer;
         if(!"content".equals(uri.getScheme()))return;
+        if(code==72||code==73){
+            Cloud.IO.execute(()->{
+                try{
+                    String payload=PhotoAssets.importOriginal(this,who,uri,code==72?PhotoAssets.INLINE_NOTE_BYTES:PhotoAssets.INLINE_CHAT_BYTES);
+                    runOnUiThread(()->{
+                        if(isDestroyed()||!who.equals(me))return;
+                        if(code==73)chats.photo(payload);
+                        else if(original==composer&&original!=null&&room.equals(sourceRoom)){draftPhoto=payload;showAttachment();}
+                    });
+                }catch(Exception e){runOnUiThread(()->{
+                    if(!isDestroyed()&&who.equals(me))tip(e instanceof java.io.IOException?e.getMessage():"Could not keep this original photo.");
+                });}
+            });
+            return;
+        }
+        if(code!=71)return;
+        // Avatars remain small UI thumbnails. Posted photos are never recompressed.
         Cloud.IO.execute(()->{
             try{
                 BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;
@@ -1034,35 +1065,57 @@ public class MainActivity extends ShoppingUi {
                 if(out.size()>budget)throw new java.io.IOException();
                 String payload=android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP);
                 runOnUiThread(()->{if(isDestroyed()||!who.equals(me))return;
-                    if(code==71)setProfile(payload);
-                    else if(code==73)chats.photo(payload);
-                    else if(code==72&&original==composer&&original!=null&&room.equals(sourceRoom)){draftPhoto=payload;showAttachment();}
+                    setProfile(payload);
                 });
             }catch(Exception e){runOnUiThread(()->tip("Choose a smaller JPEG or PNG photo."));}
         });
     }
     Bitmap readPicture(String data,int target){
-        if(data==null||data.isEmpty()||data.length()>180000)return null;
+        if(data==null||data.isEmpty()||data.length()>180000||PhotoAssets.reference(data))return null;
         try{
             byte[] b=android.util.Base64.decode(data,0);
             BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;
             BitmapFactory.decodeByteArray(b,0,b.length,o);
-            if(o.outWidth>1600||o.outHeight>1600||o.outWidth<=0||o.outHeight<=0)return null;
-            o.inJustDecodeBounds=false;o.inSampleSize=1;
-            while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>target)o.inSampleSize*=2;
+            if(o.outWidth<=0||o.outHeight<=0)return null;
+            o.inJustDecodeBounds=false;o.inSampleSize=PhotoAssets.sample(o.outWidth,o.outHeight,target,2000000);
             return BitmapFactory.decodeByteArray(b,0,b.length,o);
         }catch(IllegalArgumentException ex){return null;}
     }
     void preview(String data){
-        Bitmap bitmap=readPicture(data,1600);
-        if(bitmap==null){tip("Photo unavailable");return;}
+        String owner=me;
+        tip("Opening original photo…");
+        Cloud.IO.execute(()->{
+            java.io.File original=null;
+            boolean temporary=!PhotoAssets.reference(data);
+            try{
+                if(!temporary)original=PhotoAssets.obtain(this,cloud,owner,data);
+                else{
+                    if(data==null||data.length()>180000)throw new java.io.IOException("Photo unavailable");
+                    original=java.io.File.createTempFile("photo-preview-",".img",getCacheDir());
+                    try(java.io.OutputStream out=new java.io.FileOutputStream(original)){
+                        out.write(android.util.Base64.decode(data,0));
+                    }
+                }
+                OriginalPhotoView.Source source=new OriginalPhotoView.Source(original);
+                java.io.File file=original;
+                runOnUiThread(()->{
+                    if(isDestroyed()||!owner.equals(me)){source.release();if(temporary)file.delete();return;}
+                    showOriginal(source,temporary);
+                });
+            }catch(Exception e){
+                if(temporary&&original!=null)original.delete();
+                runOnUiThread(()->{if(!isDestroyed()&&owner.equals(me))tip(e.getMessage()==null?"Photo unavailable":e.getMessage());});
+            }
+        });
+    }
+    void showOriginal(OriginalPhotoView.Source source,boolean temporary){
         Dialog d=new Dialog(this,android.R.style.Theme_Material_NoActionBar_Fullscreen);
         FrameLayout container=new FrameLayout(this);
-        PhotoView image=new PhotoView(this,bitmap);
+        OriginalPhotoView image=new OriginalPhotoView(this,source);
         container.setBackgroundColor(Color.BLACK);container.addView(image,new FrameLayout.LayoutParams(-1,-1));
         ImageButton close=iconButton("close",t("Close","மூடு"),Color.WHITE,v->d.dismiss());
         ripple(close,bg(0x99212121,24));container.addView(close,new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.TOP|Gravity.END));
-        d.setContentView(container);d.show();
+        d.setContentView(container);d.setOnDismissListener(dialog->{if(temporary)source.file.delete();});d.show();
         container.setOnApplyWindowInsetsListener((v,insets)->{
             FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)close.getLayoutParams();
             lp.topMargin=insets.getSystemWindowInsetTop()+dp(8);lp.rightMargin=dp(10)+insets.getSystemWindowInsetRight();
@@ -1070,12 +1123,34 @@ public class MainActivity extends ShoppingUi {
         });container.requestApplyInsets();
     }
     void thumbnail(LinearLayout parent,String data,int size){
-        Bitmap pic=readPicture(data,Math.min(512,dp(size)*2));
-        if(pic==null){put(parent,label(t("Photo unavailable","படம் கிடைக்கவில்லை"),13,MUTED,false),6,false);return;}
+        boolean original=PhotoAssets.reference(data);
+        Bitmap pic=original?null:readPicture(data,Math.min(512,dp(size)*2));
+        if(!original&&pic==null){put(parent,label(t("Photo unavailable","படம் கிடைக்கவில்லை"),13,MUTED,false),6,false);return;}
         ImageView image=put(parent,new ImageView(this),0,false);square(image,size);
-        image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setImageBitmap(pic);
+        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        if(pic!=null)image.setImageBitmap(pic);else image.setImageDrawable(symbol("photo",MUTED,32));
         image.setBackground(bg(WASH,14));image.setClipToOutline(true);
         image.setContentDescription(t("View photo","படத்தைப் பார்"));image.setOnClickListener(v->preview(data));
+        if(original){
+            String owner=me;int target=Math.min(512,dp(size)*2);
+            // Keep network and image decoding out of the draw/layout path.
+            Cloud.IO.execute(()->{
+                try{
+                    java.io.File file=PhotoAssets.obtain(this,cloud,owner,data);
+                    OriginalPhotoView.MEDIA.execute(()->{
+                        try{
+                            Bitmap thumb=PhotoAssets.decodeFile(file,target,262144);
+                            runOnUiThread(()->{
+                                if(isDestroyed()||!owner.equals(me)||image.getParent()==null){
+                                    if(thumb!=null)thumb.recycle();return;
+                                }
+                                if(thumb!=null)image.setImageBitmap(thumb);
+                            });
+                        }catch(Exception ignored){}
+                    });
+                }catch(Exception ignored){}
+            });
+        }
     }
     Dialog composer;
     EditText noteField;
@@ -1490,7 +1565,7 @@ public class MainActivity extends ShoppingUi {
         EditText n=put(panel,input(tr("Item|பொருள்|सामान|ವಸ್ತು|వస్తువు|സാധനം"),i.name),0,false);
         EditText q=put(panel,input(tr("Quantity|அளவு|मात्रा|ಪ್ರಮಾಣ|పరిమాణం|അളവ്"),i.qty),6,false);
         q.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        Spinner u=put(panel,units(i.unit),4,false);
+        UnitField u=put(panel,units(i.unit),4,false);
         if(i.voice.isEmpty())put(panel,link("Record a voice note",v->{if(items.contains(i)){dialog.dismiss();recordFor(i);}}),6,false);
         if(!i.voice.isEmpty()){
             put(panel,link("Remove voice note",v->{
@@ -1518,11 +1593,12 @@ public class MainActivity extends ShoppingUi {
             undo=encode();
             for(int k=items.size()-1;k>=0;k--)if(items.get(k).picked)items.remove(k);
             save();
-        }else new AlertDialog.Builder(this).setTitle(tr("Clear the entire list?|அனைத்தையும் நீக்கவா?|पूरी सूची हटाएँ?|ಇಡೀ ಪಟ್ಟಿ ಅಳಿಸಬೇಕೇ?|మొత్తం జాబితాను తొలగించాలా?|ലിസ്റ്റ് മുഴുവൻ നീക്കണോ?"))
-            .setMessage(t("This removes all "+items.size()+" items, including anything still to buy.","வாங்க வேண்டியவை உட்பட அனைத்தும் நீக்கப்படும்."))
-            .setNegativeButton(tr("Keep list|வேண்டாம்|सूची रखें|ಪಟ್ಟಿ ಉಳಿಸಿ|జాబితా ఉంచు|ലിസ്റ്റ് സൂക്ഷിക്കുക"),null).setPositiveButton(t("Clear all","அனைத்தையும் நீக்கு"),(d,w)->{
-                undo=encode();items.clear();save();
-            }).show();
+        }else decision(tr("Clear the entire list?|அனைத்தையும் நீக்கவா?|पूरी सूची हटाएँ?|ಇಡೀ ಪಟ್ಟಿ ಅಳಿಸಬೇಕೇ?|మొత్తం జాబితాను తొలగించాలా?|ലിസ്റ്റ് മുഴുവൻ നീക്കണോ?"),
+            t("This removes all "+items.size()+" items, including anything still to buy.","வாங்க வேண்டியவை உட்பட அனைத்தும் நீக்கப்படும்."),
+            tr("Keep list|வேண்டாம்|सूची रखें|ಪಟ್ಟಿ ಉಳಿಸಿ|జాబితా ఉంచు|ലിസ്റ്റ് സൂക്ഷിക്കുക"),
+            t("Clear all","அனைத்தையும் நீக்கு"),true,null,d->{
+                d.dismiss();undo=encode();items.clear();save();
+            });
     }
     void share(){
         choices("Share a copy",new String[]{"One-use link · includes photos","Text only · works offline"},-1,k->{

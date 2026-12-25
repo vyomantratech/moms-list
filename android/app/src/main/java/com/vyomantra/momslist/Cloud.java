@@ -16,7 +16,7 @@ final class Cloud {
     static final String CALLBACK="com.vyomantra.momslist://login/callback";
     static final ExecutorService IO=Executors.newSingleThreadExecutor();
     final SharedPreferences prefs;
-    private final Context context;
+    final Context context;
     Cloud(Context context){this.context=context.getApplicationContext();prefs=context.getSharedPreferences("company_account",0);}
     private SharedPreferences profile(String id){return context.getSharedPreferences("user."+id,0);}
     boolean setupPending(){return !uid().isEmpty()&&profile(uid()).getBoolean("profileSetupPending",false);}
@@ -130,9 +130,11 @@ final class Cloud {
         return directory;
     }
     JSONObject family(JSONObject p)throws Exception{
+        if("send".equals(p.optString("op"))&&"photo".equals(p.optString("kind")))PhotoAssets.uploadOwned(context,this,p.optString("media"));
         return request("/rest/v1/rpc/family",obj("p",p),access());
     }
     JSONObject rpc(JSONObject p)throws Exception{
+        if("save".equals(p.optString("action"))||"share".equals(p.optString("action")))PhotoAssets.prepareList(context,this,p.optJSONArray("items"));
         return request("/rest/v1/rpc/shopping",obj("p",p),access());
     }
 }

@@ -119,3 +119,12 @@ The [tested app source](https://github.com/vyomantratech/moms-list/tree/a9833303
 - Reports are stored for manual review. Blocking ends direct contact. It does not remove either member from an existing household.
 
 **Project lead** · Roobin S. · Head of Project Management, Vyomantra Technologies
+
+## Alpha05 working preview
+
+This branch targets smoother interactions on Android 12 and 13 onward without intentionally excluding older Android devices.
+
+- Bottom navigation uses a persistent yellow selection indicator that moves between tabs; transitions, dialogs and progress indicators are eased and respect animation preferences.
+- New Google accounts choose their own display name, optional shopping nickname and unique username before using the app. Existing accounts and email registration are preserved.
+- Proposed original-quality list photos, group/contact information, profile-photo sharing and call ringing should be tested with two disposable accounts. Any new private database or storage setup must be verified in a separate test environment before production rollout.
+- Firebase Cloud Messaging, background call wake-ups and plan/billing changes are deferred until the team confirms the setup. No existing notification backend is replaced by this preview.

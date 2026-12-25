@@ -68,7 +68,9 @@ public final class LiveTrip extends Service {
                 startForeground(ID,indicator(),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
             else startForeground(ID,indicator());
         }catch(RuntimeException blocked){
-            android.widget.Toast.makeText(this,"Android could not start live shopping.",android.widget.Toast.LENGTH_LONG).show();
+            String message="Android could not start live shopping.";
+            if(!ShoppingUi.foregroundNotice(message))
+                android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_LONG).show();
             end();return START_NOT_STICKY;
         }
         activeUser=user;

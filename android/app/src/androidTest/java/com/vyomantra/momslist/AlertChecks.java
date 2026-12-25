@@ -223,6 +223,49 @@ public final class AlertChecks extends Instrumentation {
         });
         waitForIdleSync();
     }
+    boolean dialogClick(Dialog dialog,String title){
+        ArrayList<View> views=new ArrayList<>();
+        dialog.getWindow().getDecorView().findViewsWithText(views,title,View.FIND_VIEWS_WITH_TEXT);
+        for(View v:views)if(v instanceof TextView&&title.contentEquals(((TextView)v).getText())&&v.isClickable())return v.performClick();
+        return false;
+    }
+    void brandedPopups(){
+        final int[] cancel={0},accept={0};
+        runOnMainSync(()->{
+            app.dismissWelcome();
+            Dialog d=app.decision("Review","Test confirmation","Keep","Apply",true,()->cancel[0]++,dialog->{dialog.dismiss();accept[0]++;});
+            expect(!(d instanceof AlertDialog)&&app.topSheet()==d,"Confirmation uses the rounded branded sheet");
+            expect(dialogClick(d,"Keep"),"Confirmation negative action is accessible");
+        });
+        waitForIdleSync();
+        expect(cancel[0]==1&&accept[0]==0,"Negative choice cancels without applying");
+        runOnMainSync(()->{
+            Dialog d=app.decision("Review","Test confirmation","Keep","Apply",false,()->cancel[0]++,dialog->{dialog.dismiss();accept[0]++;});
+            expect(dialogClick(d,"Apply"),"Confirmation positive action is accessible");
+        });
+        waitForIdleSync();
+        expect(cancel[0]==1&&accept[0]==1,"Positive choice applies exactly once, does not cancel");
+        runOnMainSync(()->{
+            android.widget.LinearLayout panel=app.line(true);
+            MainActivity.UnitField unit=app.put(panel,app.units("pcs"),0,false);
+            android.widget.EditText field=app.put(panel,app.input("Name",""),6,false);
+            Dialog edit=app.sheet(panel);
+            expect(unit.getSelectedItem().equals("pcs")&&unit.performClick(),"Unit opens a choice sheet");
+            Dialog options=app.topSheet();
+            expect(options!=null&&options!=edit,"Unit options are a branded modal");
+            expect(dialogClick(options,"kg"),"Select kilograms from custom menu");
+            expect(unit.getSelectedItemPosition()==1&&unit.getSelectedItem().equals("kg"),"Unit selection reaches the original field");
+            field.setError("Enter a name");
+            expect("Enter a name".contentEquals(field.getError()),"Field retains accessible validation error");
+            expect(edit.getWindow().getDecorView().findViewWithTag("moms_notice")!=null,"Validation notice appears inside active modal");
+            field.setText("Shopper");
+            expect(field.getError()==null,"Editing clears the validation error");
+            edit.dismiss();
+            app.tip("Saved in Mom’s List");
+            expect(app.getWindow().getDecorView().findViewWithTag("moms_notice")!=null,"Foreground tip uses branded in-app notice");
+        });
+        waitForIdleSync();
+    }
     void familyScreens(){
         runOnMainSync(()->{
             app.dismissWelcome();
@@ -311,6 +354,7 @@ public final class AlertChecks extends Instrumentation {
         expect("OK".equals(result[0]),"WebRTC audio-only offer and answer on emulator "+result[0]);
     }
     void runChecks()throws Exception{
+        PhotoChecks.run(this);
         target=getTargetContext();
         Cloud cloud=new Cloud(target);
         expect(cloud.uid().isEmpty(),"Disposable install with no user");

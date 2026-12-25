@@ -139,8 +139,42 @@ abstract class ShoppingUi extends Activity {
     Button link(String s,View.OnClickListener click){
         Button b=button(s,Color.TRANSPARENT,click);pad(b,6,2);b.setTextSize(14);return b;
     }
+    // Keep Android's editing and accessibility semantics but replace its
+    // floating validation bubble with our branded notice and field outline.
+    private final class BrandInput extends EditText {
+        private CharSequence error;
+        private final Paint outline=new Paint(Paint.ANTI_ALIAS_FLAG);
+        BrandInput(){super(ShoppingUi.this);}
+        @Override public void setError(CharSequence value){setError(value,null);}
+        @Override public void setError(CharSequence value,Drawable ignored){
+            error=value;invalidate();
+            if(value!=null){
+                notice(value.toString());
+                sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+            }
+        }
+        @Override public CharSequence getError(){return error;}
+        @Override protected void onTextChanged(CharSequence text,int start,int before,int count){
+            super.onTextChanged(text,start,before,count);
+            if(error!=null){error=null;invalidate();}
+        }
+        @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info){
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setContentInvalid(error!=null);
+            if(error!=null)info.setError(error);
+        }
+        @Override protected void onDraw(Canvas c){
+            super.onDraw(c);
+            if(error!=null){
+                outline.setColor(DANGER);outline.setStyle(Paint.Style.STROKE);outline.setStrokeWidth(dp(2));
+                float inset=dp(1);
+                // TextView scrolls its drawing canvas for long single-line input.
+                c.drawRoundRect(getScrollX()+inset,getScrollY()+inset,getScrollX()+getWidth()-inset,getScrollY()+getHeight()-inset,dp(14),dp(14),outline);
+            }
+        }
+    }
     EditText input(String hint,String value){
-        EditText e=new EditText(this);
+        EditText e=new BrandInput();
         e.setSingleLine();e.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);e.setHint(hint);
         e.setText(value);e.setTextSize(16);e.setTextColor(INK);e.setHintTextColor(MUTED);
         e.setContentDescription(hint);e.setMinHeight(dp(52));
@@ -173,20 +207,123 @@ abstract class ShoppingUi extends Activity {
             return true;
         });
     }
+    private static java.lang.ref.WeakReference<ShoppingUi> foreground=new java.lang.ref.WeakReference<>(null);
+    private final java.util.ArrayList<BrandSheet> sheets=new java.util.ArrayList<>();
+    private View noticeView;
+    private final android.os.Handler noticeClock=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable expireNotice=()->hideNotice(true);
+    @Override protected void onStart(){
+        super.onStart();foreground=new java.lang.ref.WeakReference<>(this);
+    }
+    @Override protected void onStop(){
+        if(foreground.get()==this)foreground.clear();
+        hideNotice(false);super.onStop();
+    }
+    /** Used by a service only while its own application window is visible. */
+    static boolean foregroundNotice(String message){
+        ShoppingUi active=foreground.get();
+        if(active==null||active.isFinishing()||active.isDestroyed())return false;
+        active.runOnUiThread(()->{if(foreground.get()==active)active.notice(message);});
+        return true;
+    }
+    private final class BrandSheet extends Dialog {
+        final FrameLayout host=new FrameLayout(ShoppingUi.this);
+        BrandSheet(){super(ShoppingUi.this);}
+        @Override protected void onStart(){
+            super.onStart();sheets.remove(this);sheets.add(this);
+        }
+        @Override protected void onStop(){
+            if(noticeView!=null&&noticeView.getParent()==host)hideNotice(false);
+            sheets.remove(this);super.onStop();
+        }
+    }
+    Dialog topSheet(){
+        for(int i=sheets.size()-1;i>=0;i--)if(sheets.get(i).isShowing())return sheets.get(i);
+        return null;
+    }
+    private void hideNotice(boolean animate){
+        noticeClock.removeCallbacks(expireNotice);
+        View old=noticeView;noticeView=null;
+        if(old==null)return;
+        old.animate().cancel();
+        Runnable remove=()->{if(old.getParent() instanceof ViewGroup)((ViewGroup)old.getParent()).removeView(old);};
+        if(animate&&motion())old.animate().alpha(0).translationY(-dp(6)).setDuration(120).withEndAction(remove).start();
+        else remove.run();
+    }
+    void notice(String message){
+        if(message==null||message.trim().isEmpty())return;
+        if(android.os.Looper.myLooper()!=android.os.Looper.getMainLooper()){
+            runOnUiThread(()->notice(message));return;
+        }
+        if(isFinishing()||isDestroyed())return;
+        hideNotice(false);
+        Dialog modal=topSheet();
+        View content=modal==null?findViewById(android.R.id.content):((BrandSheet)modal).host;
+        if(!(content instanceof FrameLayout))return;
+        FrameLayout host=(FrameLayout)content;
+        TextView banner=label(message,14,SNOW,true);
+        banner.setTag("moms_notice");banner.setBackground(border(BANNER,SUN,18));pad(banner,16,12);
+        banner.setMinHeight(dp(48));banner.setGravity(Gravity.CENTER_VERTICAL);
+        banner.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        banner.setElevation(dp(9));banner.setClickable(false);
+        FrameLayout.LayoutParams box=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        int inset=0;
+        if(modal==null&&host.getRootWindowInsets()!=null){
+            WindowInsets insets=host.getRootWindowInsets();
+            // When targeting modern edge-to-edge Android, place notices
+            // below status/cutout insets; avoid duplicating already consumed padding.
+            if(android.os.Build.VERSION.SDK_INT>=30)inset=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()).top;
+            else inset=insets.getSystemWindowInsetTop();
+            int[] location=new int[2];host.getLocationOnScreen(location);inset=Math.max(0,inset-location[1]);
+        }
+        box.setMargins(dp(16),dp(10)+inset,dp(16),0);
+        host.addView(banner,box);noticeView=banner;
+        if(motion()){
+            banner.setAlpha(0);banner.setTranslationY(-dp(8));
+            banner.animate().alpha(1).translationY(0).setDuration(190)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        }
+        int duration=3500;
+        if(android.os.Build.VERSION.SDK_INT>=29){
+            android.view.accessibility.AccessibilityManager manager=(android.view.accessibility.AccessibilityManager)getSystemService(ACCESSIBILITY_SERVICE);
+            if(manager!=null)duration=manager.getRecommendedTimeoutMillis(duration,android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT);
+        }
+        noticeClock.postDelayed(expireNotice,duration);
+    }
     Dialog sheet(LinearLayout body){
-        keyboard(getCurrentFocus());
-        Dialog d=new Dialog(this);
+        keyboard(getCurrentFocus());hideNotice(false);
+        BrandSheet d=new BrandSheet();
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         ScrollView holder=new ScrollView(this);
-        holder.setBackground(curve());pad(body,20,16);
+        holder.setBackground(bg(PAPER,28));holder.setClipToOutline(true);
+        holder.setVerticalScrollBarEnabled(false);
+        pad(body,20,18);
         body.setFocusableInTouchMode(true);holder.addView(body);body.requestFocus();
-        d.setContentView(holder);
+        FrameLayout.LayoutParams card=new FrameLayout.LayoutParams(-1,-2);
+        card.setMargins(dp(10),0,dp(10),dp(10));
+        d.host.addView(holder,card);d.setContentView(d.host);
         Window w=d.getWindow();w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.43f);
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        w.setGravity(Gravity.BOTTOM);
-        if(motion())w.setWindowAnimations(R.style.MomsSheetMotion);
-        else w.setWindowAnimations(0);
-        d.show();w.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels,dp(520)),-2);
+        w.setGravity(Gravity.BOTTOM);w.setWindowAnimations(motion()?R.style.MomsSheetMotion:0);
+        d.setCanceledOnTouchOutside(true);
+        d.show();w.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels,dp(540)),-2);
+        return d;
+    }
+    /** A single confirmation design; callbacks distinguish cancel from dismissal. */
+    interface DecisionAction {void accept(Dialog dialog);}
+    Dialog decision(String title,String message,String negative,String positive,boolean destructive,
+                    Runnable cancelled,DecisionAction accepted){
+        LinearLayout panel=line(true);
+        TextView heading=heavy(put(panel,label(title,22,INK,true),0,false));
+        if(android.os.Build.VERSION.SDK_INT>=28)heading.setAccessibilityHeading(true);
+        put(panel,label(message,15,MUTED,false),10,false);
+        LinearLayout actions=put(panel,line(false),20,false);
+        Dialog d=sheet(panel);
+        d.setOnCancelListener(v->{if(cancelled!=null)cancelled.run();});
+        put(actions,button(negative,WASH,v->d.cancel()),0,true).setTextColor(INK);
+        Button yes=put(actions,button(positive,destructive?DANGER:GREEN,v->accepted.accept(d)),8,true);
+        yes.setTextColor(destructive?(dark?PAPER:Color.WHITE):PAPER);
         return d;
     }
     ImageButton iconButton(String icon,String title,int color,View.OnClickListener action){
