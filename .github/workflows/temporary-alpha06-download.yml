@@ -1,25 +1,21 @@
-name: Temporary alpha06 phone download
+name: Remove temporary alpha06 phone download
 on:
   push:
     branches: [main]
     paths:
       - '.github/workflows/temporary-alpha06-download.yml'
 permissions:
-  actions: read
   contents: write
 jobs:
-  publish:
+  remove:
     runs-on: ubuntu-latest
     steps:
-      - name: Publish previously verified APK
+      - name: Remove only the temporary phone-test release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: vyomantratech/moms-list
         shell: bash
         run: |
           set -euo pipefail
-          gh api repos/vyomantratech/moms-list/actions/artifacts/17835543913/zip > verified.zip
-          echo '69beece73807b2f6e8d933702b96b9a4c4b3564942098ce57a27475b1ba502cb  verified.zip' | sha256sum --check
-          unzip -p verified.zip app-debug.apk > Moms-List-alpha06-updated.apk
-          test "$(stat -c%s Moms-List-alpha06-updated.apk)" = 52635828
-          gh release create alpha06-phone-test-c7e3e23 Moms-List-alpha06-updated.apk --target c7e3e234e7166f518845f5b33a1606128a25fa7a --prerelease --title 'Mom’s List alpha06 — temporary phone test' --notes 'Verified debug APK from run 51754951355. Temporary test distribution; not a production release.' 
+          test "$(gh api repos/vyomantratech/moms-list/releases/tags/alpha06-phone-test-c7e3e23 --jq '.id')" = 497183542
+          gh release delete alpha06-phone-test-c7e3e23 --cleanup-tag --yes
